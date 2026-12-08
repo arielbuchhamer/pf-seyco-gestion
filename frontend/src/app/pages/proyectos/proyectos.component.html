@@ -93,19 +93,6 @@
           <input type="text" [value]="refCliente()" (input)="refCliente.set($any($event.target).value)" />
         </label>
         <label class="campo">
-          <span>Fecha de inicio</span>
-          <input type="date" [value]="fechaInicio()" (input)="cambiarInicio($any($event.target).value)" />
-        </label>
-        <label class="campo">
-          <span>
-            Fecha de fin
-            @if (plazo() != null) {
-              <small>(+ {{ plazo() }} días de plazo)</small>
-            }
-          </span>
-          <input type="date" [value]="fechaFin()" (input)="fechaFin.set($any($event.target).value)" />
-        </label>
-        <label class="campo">
           <span>Tipo de cliente</span>
           <select [value]="tipoCliente()" (change)="tipoCliente.set($any($event.target).value)">
             <option value="">Sin clasificar</option>

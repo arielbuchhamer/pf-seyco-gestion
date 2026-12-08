@@ -157,8 +157,6 @@ export class ProyectoDetalleComponent {
     atencion: [''],
     refCliente: [''],
     descripcion: [''],
-    fechaInicio: [''],
-    fechaFin: [''],
     tipoCliente: [''],
     tipoObra: [''],
   });
@@ -172,8 +170,6 @@ export class ProyectoDetalleComponent {
       atencion: p.atencion ?? '',
       refCliente: p.refCliente ?? '',
       descripcion: p.descripcion ?? '',
-      fechaInicio: p.fechaInicio ?? '',
-      fechaFin: p.fechaFin ?? '',
       tipoCliente: p.tipoCliente ?? '',
       tipoObra: p.tipoObra ?? '',
     });

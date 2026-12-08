@@ -66,9 +66,10 @@ public class Proyecto {
 	@Column(name = "fecha_importacion")
 	private LocalDateTime fechaImportacion;
 
-	// Cuándo se fijó la línea base (ProyectoService.fijarLineaBase). Null = el proyecto está en
-	// planificación: las fechas plan de las tareas (y las del proyecto) todavía se editan y no
-	// se cargan fechas reales. Una vez fijada, el plan queda congelado y el desvío se mide contra él.
+	// Cuándo se fijó la línea base (LineaBaseService). Null = el proyecto está en planificación:
+	// se editan las fechas plan de las tareas y no se carga avance. Una vez fijada se carga el
+	// avance y el desvío se mide contra el plan; el plan de las tareas que no empezaron se puede
+	// seguir ajustando, con registro en CambioPlanTarea.
 	@Column(name = "linea_base_fecha")
 	private LocalDateTime lineaBaseFecha;
 

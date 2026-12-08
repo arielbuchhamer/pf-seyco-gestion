@@ -67,16 +67,17 @@ public class TareaController {
 
 	@PutMapping("/{id}")
 	@PreAuthorize("hasAuthority('tareas:editar')")
-	public Tarea actualizar(@PathVariable Long id, @RequestBody Tarea cambios) {
-		return tareaService.actualizar(id, cambios);
+	public Tarea actualizar(@PathVariable Long id, @RequestBody Tarea cambios, Authentication authentication) {
+		return tareaService.actualizar(id, cambios, authentication.getName());
 	}
 
 	// Carga de fechas (plan o reales, según la línea base) de varias tareas del proyecto a la
 	// vez, desde la solapa Tareas. Sólo id y fechas de cada tarea: el resto se ignora.
 	@PutMapping("/fechas")
 	@PreAuthorize("hasAuthority('tareas:editar')")
-	public List<Tarea> guardarFechas(@RequestParam Long proyectoId, @RequestBody List<Tarea> cambios) {
-		return tareaService.guardarFechas(proyectoId, cambios);
+	public List<Tarea> guardarFechas(@RequestParam Long proyectoId, @RequestBody List<Tarea> cambios,
+			Authentication authentication) {
+		return tareaService.guardarFechas(proyectoId, cambios, authentication.getName());
 	}
 
 	// Cambio de estado separado del resto de la edición: es la acción que se dispara todo

@@ -15,12 +15,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.seyco.gestion.entity.CambioPlanTarea;
 import com.seyco.gestion.entity.EstadoTarea;
 import com.seyco.gestion.entity.HistorialEstadoTarea;
 import com.seyco.gestion.entity.ItemPresupuesto;
 import com.seyco.gestion.entity.Proyecto;
 import com.seyco.gestion.entity.Tarea;
 import com.seyco.gestion.entity.Usuario;
+import com.seyco.gestion.repository.CambioPlanTareaRepository;
 import com.seyco.gestion.repository.HistorialEstadoTareaRepository;
 import com.seyco.gestion.repository.ItemPresupuestoRepository;
 import com.seyco.gestion.repository.ProyectoRepository;
@@ -37,11 +39,12 @@ public class TareaService extends BaseService<Tarea, Long> {
 	private final ProyectoService proyectoService;
 	private final PermisoService permisoService;
 	private final ItemPresupuestoRepository itemPresupuestoRepository;
+	private final CambioPlanTareaRepository cambioPlanTareaRepository;
 
 	public TareaService(TareaRepository tareaRepository, ProyectoRepository proyectoRepository,
 			UsuarioRepository usuarioRepository, HistorialEstadoTareaRepository historialEstadoTareaRepository,
 			ProyectoService proyectoService, PermisoService permisoService,
-			ItemPresupuestoRepository itemPresupuestoRepository) {
+			ItemPresupuestoRepository itemPresupuestoRepository, CambioPlanTareaRepository cambioPlanTareaRepository) {
 		super("La tarea no existe.");
 		this.tareaRepository = tareaRepository;
 		this.proyectoRepository = proyectoRepository;
@@ -50,6 +53,7 @@ public class TareaService extends BaseService<Tarea, Long> {
 		this.proyectoService = proyectoService;
 		this.permisoService = permisoService;
 		this.itemPresupuestoRepository = itemPresupuestoRepository;
+		this.cambioPlanTareaRepository = cambioPlanTareaRepository;
 	}
 
 	@Override
@@ -78,6 +82,7 @@ public class TareaService extends BaseService<Tarea, Long> {
 		Proyecto proyecto = proyectoRepository.findById(nueva.getProyecto().getId())
 				.orElseThrow(() -> ServiceException.noEncontrado("El proyecto no existe."));
 		nueva.setProyecto(proyecto);
+		validarFechasPlan(nueva.getNombre(), nueva.getFechaInicio(), nueva.getFechaFin());
 
 		Tarea padre = null;
 		if (padreId != null) {
@@ -113,6 +118,7 @@ public class TareaService extends BaseService<Tarea, Long> {
 		if (padre != null) {
 			consolidarFechas(padre);
 		}
+		proyectoService.recalcularFechas(proyecto.getId());
 		// CUU_7: apenas el proyecto tiene una tarea, deja de estar PLANIFICADO.
 		proyectoService.recalcularEstado(proyecto.getId());
 		return creada;
@@ -144,17 +150,38 @@ public class TareaService extends BaseService<Tarea, Long> {
 
 	// Edición general (nombre, descripción, fechas, prioridad, responsable). El estado se
 	// cambia aparte con cambiarEstado(), porque ese cambio es el que genera historial.
-	public Tarea actualizar(Long id, Tarea cambios) {
+	// Transaccional y con el cambio de plan registrado al final, después de todas las validaciones:
+	// si algo falla no queda en el historial un cambio que no se guardó.
+	@Transactional
+	public Tarea actualizar(Long id, Tarea cambios, String emailUsuario) {
 		Tarea existente = buscarPorId(id);
 
 		if (cambios.getNombre() == null || cambios.getNombre().isBlank()) {
 			throw ServiceException.datosInvalidos("El nombre es obligatorio.");
 		}
 
-		if (existente.getProyecto().getLineaBaseFecha() != null
-				&& (!Objects.equals(existente.getFechaInicio(), cambios.getFechaInicio())
-						|| !Objects.equals(existente.getFechaFin(), cambios.getFechaFin()))) {
-			throw ServiceException.conflicto("La línea base del proyecto está fijada: las fechas plan no se pueden cambiar.");
+		boolean cambiaPlan = !Objects.equals(existente.getFechaInicio(), cambios.getFechaInicio())
+				|| !Objects.equals(existente.getFechaFin(), cambios.getFechaFin());
+		boolean conLineaBase = existente.getProyecto().getLineaBaseFecha() != null;
+		if (cambiaPlan) {
+			// Igual que en guardarFechas: el plan de una tarea con subtareas es el consolidado de ellas.
+			if (!tareaRepository.findByPadre_Id(existente.getId()).isEmpty()) {
+				throw ServiceException.datosInvalidos("Las fechas de «" + existente.getNombre()
+						+ "» salen de sus subtareas: cargalas en cada subtarea.");
+			}
+			validarFechasPlan(existente.getNombre(), cambios.getFechaInicio(), cambios.getFechaFin());
+			if (conLineaBase) {
+				validarCambioDePlan(existente, existente, cambios.getFechaInicio(), cambios.getFechaFin());
+			}
+		}
+
+		Usuario responsable = null;
+		if (cambios.getResponsable() != null && cambios.getResponsable().getId() != null) {
+			responsable = usuarioRepository.findByIdAndFechaBajaIsNull(cambios.getResponsable().getId())
+					.orElseThrow(() -> ServiceException.noEncontrado("El usuario no existe."));
+		}
+		if (cambiaPlan && conLineaBase) {
+			registrarCambioPlan(existente, cambios.getFechaInicio(), cambios.getFechaFin(), emailUsuario);
 		}
 
 		existente.setNombre(cambios.getNombre());
@@ -162,16 +189,14 @@ public class TareaService extends BaseService<Tarea, Long> {
 		existente.setFechaInicio(cambios.getFechaInicio());
 		existente.setFechaFin(cambios.getFechaFin());
 		existente.setPrioridad(cambios.getPrioridad());
+		existente.setResponsable(responsable);
 
-		if (cambios.getResponsable() != null && cambios.getResponsable().getId() != null) {
-			Usuario responsable = usuarioRepository.findByIdAndFechaBajaIsNull(cambios.getResponsable().getId())
-					.orElseThrow(() -> ServiceException.noEncontrado("El usuario no existe."));
-			existente.setResponsable(responsable);
-		} else {
-			existente.setResponsable(null);
+		Tarea guardada = tareaRepository.save(existente);
+		if (guardada.getPadre() != null) {
+			consolidarFechas(guardada.getPadre());
 		}
-
-		return tareaRepository.save(existente);
+		proyectoService.recalcularFechas(guardada.getProyecto().getId());
+		return guardada;
 	}
 
 	// Único punto donde cambia el estado de una tarea: además de persistirlo, deja
@@ -203,10 +228,11 @@ public class TareaService extends BaseService<Tarea, Long> {
 
 	// Carga de fechas de la solapa Tareas: se guardan todas las filas editadas juntas ("Guardar
 	// cambios"). Cada elemento trae el id, las cuatro fechas (plan y reales) y el % de avance. Antes
-	// de fijar la línea base sólo se edita el plan; después, sólo las reales y el avance. Las fechas se cargan en las
-	// tareas sin subtareas; las de una tarea con subtareas se recalculan a partir de ellas.
+	// de fijar la línea base sólo se edita el plan. Después se carga el avance (reales y %), y el
+	// plan sólo se cambia en tareas que no empezaron, dejando registro (CambioPlanTarea). Las
+	// fechas se cargan en las tareas sin subtareas; las de una tarea con subtareas se recalculan.
 	@Transactional
-	public List<Tarea> guardarFechas(Long proyectoId, List<Tarea> cambios) {
+	public List<Tarea> guardarFechas(Long proyectoId, List<Tarea> cambios, String emailUsuario) {
 		Proyecto proyecto = proyectoService.buscarPorId(proyectoId);
 		boolean lineaBaseFijada = proyecto.getLineaBaseFecha() != null;
 		List<Tarea> tareas = tareaRepository.findByProyectoId(proyectoId);
@@ -228,7 +254,11 @@ public class TareaService extends BaseService<Tarea, Long> {
 			if (lineaBaseFijada) {
 				if (!Objects.equals(tarea.getFechaInicio(), cambio.getFechaInicio())
 						|| !Objects.equals(tarea.getFechaFin(), cambio.getFechaFin())) {
-					throw ServiceException.conflicto("La línea base del proyecto está fijada: las fechas plan no se pueden cambiar.");
+					validarFechasPlan(tarea.getNombre(), cambio.getFechaInicio(), cambio.getFechaFin());
+					validarCambioDePlan(tarea, cambio, cambio.getFechaInicio(), cambio.getFechaFin());
+					registrarCambioPlan(tarea, cambio.getFechaInicio(), cambio.getFechaFin(), emailUsuario);
+					tarea.setFechaInicio(cambio.getFechaInicio());
+					tarea.setFechaFin(cambio.getFechaFin());
 				}
 				validarFechasReales(tarea.getNombre(), cambio.getFechaInicioReal(), cambio.getFechaFinReal());
 				if (cambio.getAvance() != null && (cambio.getAvance() < 0 || cambio.getAvance() > 100)) {
@@ -238,10 +268,13 @@ public class TareaService extends BaseService<Tarea, Long> {
 				tarea.setFechaFinReal(cambio.getFechaFinReal());
 				tarea.setAvance(cambio.getAvance());
 			} else {
-				if (cambio.getFechaInicioReal() != null || cambio.getFechaFinReal() != null || cambio.getAvance() != null) {
-					throw ServiceException.datosInvalidos("Las fechas reales se cargan después de fijar la línea base.");
+				// Sin línea base no se carga avance (si hubiera datos de antes, vienen igual).
+				if (!Objects.equals(tarea.getFechaInicioReal(), cambio.getFechaInicioReal())
+						|| !Objects.equals(tarea.getFechaFinReal(), cambio.getFechaFinReal())
+						|| !Objects.equals(tarea.getAvance(), cambio.getAvance())) {
+					throw ServiceException.datosInvalidos("Las fechas reales y el avance se cargan con la línea base fijada.");
 				}
-				validarFechasPlan(proyecto, tarea.getNombre(), cambio.getFechaInicio(), cambio.getFechaFin());
+				validarFechasPlan(tarea.getNombre(), cambio.getFechaInicio(), cambio.getFechaFin());
 				tarea.setFechaInicio(cambio.getFechaInicio());
 				tarea.setFechaFin(cambio.getFechaFin());
 			}
@@ -252,18 +285,44 @@ public class TareaService extends BaseService<Tarea, Long> {
 
 		tareaRepository.saveAll(porId.values());
 		padresTocados.forEach(this::consolidarFechas);
+		proyectoService.recalcularFechas(proyectoId);
 		return tareaRepository.findByProyectoId(proyectoId);
 	}
 
-	private void validarFechasPlan(Proyecto proyecto, String tarea, LocalDate inicio, LocalDate fin) {
+	// Con la línea base fijada sólo se mueve el plan de lo que falta hacer: una tarea que ya empezó
+	// (tiene inicio o fin real, o % de avance, guardados o en este mismo cambio) conserva su plan,
+	// y su desvío se sigue midiendo contra él. El plan tampoco puede quedar vacío.
+	private static void validarCambioDePlan(Tarea guardada, Tarea cambio, LocalDate inicio, LocalDate fin) {
+		if (LineaBaseService.empezada(guardada) || LineaBaseService.empezada(cambio)) {
+			throw ServiceException.conflicto("«" + guardada.getNombre()
+					+ "» ya empezó: su plan no se cambia, sólo el de las tareas que todavía no empezaron.");
+		}
+		if (inicio == null || fin == null) {
+			throw ServiceException.datosInvalidos("«" + guardada.getNombre()
+					+ "»: con la línea base fijada el inicio y fin plan no pueden quedar vacíos.");
+		}
+	}
+
+	private void registrarCambioPlan(Tarea tarea, LocalDate inicio, LocalDate fin, String emailUsuario) {
+		CambioPlanTarea registro = new CambioPlanTarea();
+		registro.setProyecto(tarea.getProyecto());
+		registro.setTareaId(tarea.getId());
+		registro.setNumero(tarea.getNumero());
+		registro.setNombre(tarea.getNombre());
+		registro.setInicioAntes(tarea.getFechaInicio());
+		registro.setFinAntes(tarea.getFechaFin());
+		registro.setInicioNuevo(inicio);
+		registro.setFinNuevo(fin);
+		registro.setFechaHora(LocalDateTime.now());
+		registro.setUsuario(emailUsuario == null ? null
+				: usuarioRepository.findByEmailIgnoreCaseAndFechaBajaIsNull(emailUsuario).orElse(null));
+		cambioPlanTareaRepository.save(registro);
+	}
+
+	// Sin límite por las fechas del proyecto: son ellas las que salen de las tareas.
+	private static void validarFechasPlan(String tarea, LocalDate inicio, LocalDate fin) {
 		if (inicio != null && fin != null && fin.isBefore(inicio)) {
 			throw ServiceException.datosInvalidos("«" + tarea + "»: el fin plan no puede ser anterior al inicio.");
-		}
-		LocalDate desde = proyecto.getFechaInicio();
-		LocalDate hasta = proyecto.getFechaFin();
-		if ((desde != null && ((inicio != null && inicio.isBefore(desde)) || (fin != null && fin.isBefore(desde))))
-				|| (hasta != null && ((inicio != null && inicio.isAfter(hasta)) || (fin != null && fin.isAfter(hasta))))) {
-			throw ServiceException.datosInvalidos("«" + tarea + "»: las fechas plan tienen que estar dentro del plazo del proyecto.");
 		}
 	}
 
@@ -325,6 +384,7 @@ public class TareaService extends BaseService<Tarea, Long> {
 			consolidarFechas(padre);
 		}
 
+		proyectoService.recalcularFechas(proyectoId);
 		// Si era la última tarea pendiente/en progreso, el proyecto puede pasar a FINALIZADO.
 		proyectoService.recalcularEstado(proyectoId);
 	}

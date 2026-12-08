@@ -16,6 +16,7 @@ export class SnackbarService {
   mostrar(mensaje: string, tipo: Aviso['tipo'] = 'success'): void {
     clearTimeout(this.timer);
     this.aviso.set({ mensaje, tipo });
-    this.timer = setTimeout(() => this.aviso.set(null), 3000);
+    // Los errores quedan más tiempo: suelen traer el motivo y hay que alcanzar a leerlo.
+    this.timer = setTimeout(() => this.aviso.set(null), tipo === 'error' ? 6000 : 3000);
   }
 }

@@ -32,7 +32,7 @@ export class ProyectoService {
     return this.http.delete<void>(`${this.baseUrl}/${id}`);
   }
 
-  // Cierra la planificación: congela las fechas plan de las tareas como línea base.
+  // Cierra la planificación: fija la línea base y habilita cargar el avance.
   fijarLineaBase(id: number): Observable<Proyecto> {
     return this.http.post<Proyecto>(`${this.baseUrl}/${id}/linea-base`, null);
   }

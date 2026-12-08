@@ -16,7 +16,7 @@ import {
 } from '../../core/models/proyecto.model';
 import { AuthService } from '../../core/services/auth.service';
 import { ImportacionService } from '../../core/services/importacion.service';
-import { hoy, pesos, sumarDias } from '../../core/utils/formato';
+import { pesos } from '../../core/utils/formato';
 import { extraerMensajeError } from '../../core/utils/http-error';
 import { alternar } from '../../core/utils/seguimiento';
 import { CabeceraComponent } from '../../shared/cabecera/cabecera.component';
@@ -101,8 +101,6 @@ export class ProyectosComponent {
   protected readonly refCliente = signal('');
   protected readonly atencion = signal('');
   protected readonly descripcion = signal('');
-  protected readonly fechaInicio = signal('');
-  protected readonly fechaFin = signal('');
   // Clasificación para el portafolio (no viene en el Excel).
   protected readonly tipoCliente = signal<TipoCliente | ''>('');
   protected readonly tipoObra = signal<TipoObra | ''>('');
@@ -119,7 +117,6 @@ export class ProyectosComponent {
   protected readonly ultimoCreadoId = signal<number | null>(null);
   protected readonly resumenCreado = signal<{ tareas: number; subtareas: number; items: number } | null>(null);
 
-  protected readonly plazo = computed(() => this.previsualizacion()?.encabezado.plazoDias ?? null);
 
   // Elegir el archivo ya lo lee: así se ven los datos detectados antes de revisar.
   elegir(archivo: File): void {
@@ -159,8 +156,6 @@ export class ProyectosComponent {
     this.tipoCliente.set('');
     this.tipoObra.set('');
     this.errorCrear.set(null);
-    this.fechaFin.set('');
-    this.cambiarInicio(hoy());
     window.scrollTo({ top: 0 });
   }
 
@@ -168,19 +163,11 @@ export class ProyectosComponent {
     return { tareas: datos.cantidadTareas, subtareas: datos.cantidadSubtareas, items: datos.cantidadItems };
   }
 
-  cambiarInicio(valor: string): void {
-    this.fechaInicio.set(valor);
-    const plazo = this.plazo();
-    if (valor && plazo != null) {
-      this.fechaFin.set(sumarDias(valor, plazo));
-    }
-  }
-
   crear(): void {
     const archivo = this.archivo();
     if (!archivo) return;
-    if (!this.nombre().trim() || !this.fechaInicio()) {
-      this.errorCrear.set('Completá el nombre del proyecto y la fecha de inicio.');
+    if (!this.nombre().trim()) {
+      this.errorCrear.set('Completá el nombre del proyecto.');
       return;
     }
     this.creando.set(true);
@@ -192,8 +179,6 @@ export class ProyectosComponent {
         refCliente: this.refCliente(),
         atencion: this.atencion(),
         descripcion: this.descripcion(),
-        fechaInicio: this.fechaInicio(),
-        fechaFin: this.fechaFin() || null,
         tipoCliente: this.tipoCliente() || null,
         tipoObra: this.tipoObra() || null,
       })

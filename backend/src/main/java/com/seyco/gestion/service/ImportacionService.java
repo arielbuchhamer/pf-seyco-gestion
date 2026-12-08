@@ -103,15 +103,7 @@ public class ImportacionService {
 		if (datos == null || datos.nombre() == null || datos.nombre().isBlank()) {
 			throw ServiceException.datosInvalidos("El nombre del proyecto es obligatorio.");
 		}
-		if (datos.fechaInicio() == null) {
-			throw ServiceException.datosInvalidos("La fecha de inicio es obligatoria.");
-		}
 		Integer plazo = resultado.encabezado().plazoDias();
-		LocalDate fechaFin = datos.fechaFin() != null ? datos.fechaFin()
-				: plazo != null ? datos.fechaInicio().plusDays(plazo) : null;
-		if (fechaFin != null && fechaFin.isBefore(datos.fechaInicio())) {
-			throw ServiceException.datosInvalidos("La fecha de fin no puede ser anterior a la de inicio.");
-		}
 
 		Proyecto proyecto = new Proyecto();
 		proyecto.setNombre(datos.nombre().trim());
@@ -121,8 +113,6 @@ public class ImportacionService {
 		proyecto.setDescripcion(vacioANull(datos.descripcion()));
 		proyecto.setTipoCliente(datos.tipoCliente());
 		proyecto.setTipoObra(datos.tipoObra());
-		proyecto.setFechaInicio(datos.fechaInicio());
-		proyecto.setFechaFin(fechaFin);
 		proyecto.setArchivoNombre(archivo.getOriginalFilename());
 		proyecto.setFechaImportacion(LocalDateTime.now());
 		proyecto = proyectoService.crear(proyecto);
@@ -165,8 +155,7 @@ public class ImportacionService {
 			tarea.setOrden(posicion);
 			tarea.setPadre(tareaPadre);
 			tarea.setProyecto(proyecto);
-			tarea.setFechaInicio(proyecto.getFechaInicio());
-			tarea.setFechaFin(proyecto.getFechaFin());
+			// Sin fechas plan: se cargan en la Carga de fechas, y de ellas salen las del proyecto.
 			tarea = tareaService.crearImportada(tarea, creador);
 		}
 

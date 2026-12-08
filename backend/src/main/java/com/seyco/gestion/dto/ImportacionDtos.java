@@ -50,8 +50,9 @@ public final class ImportacionDtos {
 
 	// POST /api/proyectos/importacion (parte "datos" del multipart, junto con el "archivo").
 	// Los valores del formulario "Datos del proyecto": precargados desde el Excel y editables.
+	// Sin fechas: las del proyecto salen de las fechas plan de sus tareas (ProyectoService.recalcularFechas).
 	public record DatosImportacion(String nombre, String cliente, String refCliente, String atencion,
-			String descripcion, LocalDate fechaInicio, LocalDate fechaFin, TipoCliente tipoCliente, TipoObra tipoObra) {
+			String descripcion, TipoCliente tipoCliente, TipoObra tipoObra) {
 	}
 
 	// GET /api/proyectos/{id}/presupuesto

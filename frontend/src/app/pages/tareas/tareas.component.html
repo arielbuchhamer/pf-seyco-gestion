@@ -47,31 +47,51 @@
         </div>
       </div>
 
-      <div class="etapa resumen-obra" [class.resumen-obra--ok]="lineaBase()">
-        <span class="resumen-obra__icono" aria-hidden="true">{{ lineaBase() ? '✓' : 'i' }}</span>
-        @if (lineaBase(); as base) {
-          <div>
-            <strong>Seguimiento</strong> · Línea base fijada el {{ fecha(base) }}.
-            @if (puedeEditar()) {
-              Cargá el inicio real, el fin estimado/real y el % de avance de cada subtarea; el desvío se mide contra la línea base.
-            }
-          </div>
-        } @else {
-          <div>
-            <strong>Planificación</strong> · Todavía no hay línea base.
-            @if (puedeEditar()) {
-              Cargá el inicio y fin plan de cada subtarea y fijá la línea base para empezar el seguimiento.
-            }
-            @if (sinFechasPlan()) {
-              <span class="etapa__falta">Faltan fechas plan en {{ sinFechasPlan() }} {{ sinFechasPlan() === 1 ? 'tarea' : 'tareas' }}.</span>
-            }
+      <!-- Etapas del proyecto: planificación (se cargan las fechas plan) → seguimiento (línea base
+           fijada, se carga el avance). -->
+      <div class="etapas">
+        <ol class="etapas__pasos">
+          <li class="etapas__paso" [class.etapas__paso--hecho]="lineaBase()" [class.etapas__paso--actual]="!lineaBase()">
+            <span class="etapas__num" aria-hidden="true">{{ lineaBase() ? '✓' : '1' }}</span>
+            <div>
+              Planificación
+              <small>
+                @if (lineaBase(); as base) {
+                  Línea base fijada el {{ fechaLocal(base) }}
+                } @else {
+                  {{ puedeEditar() ? 'Cargá inicio y fin plan de cada subtarea' : 'Todavía no hay línea base' }}
+                }
+              </small>
+            </div>
+          </li>
+          <li class="etapas__linea" [class.etapas__linea--hecha]="lineaBase()" aria-hidden="true"></li>
+          <li class="etapas__paso" [class.etapas__paso--actual]="lineaBase()" [attr.aria-current]="lineaBase() ? 'step' : null">
+            <span class="etapas__num" aria-hidden="true">2</span>
+            <div>
+              Seguimiento
+              <small>
+                @if (!lineaBase()) {
+                  Avance real
+                } @else if (puedeEditar()) {
+                  Cargá el avance; el plan de lo que no empezó se puede ajustar
+                } @else {
+                  Se mide el avance contra la línea base
+                }
+              </small>
+            </div>
+          </li>
+        </ol>
+        @if (!lineaBase() && hojas().length) {
+          <div class="etapas__contador" [title]="'Subtareas con inicio y fin plan: ' + (hojas().length - sinFechasPlan()) + ' de ' + hojas().length">
+            {{ hojas().length - sinFechasPlan() }} de {{ hojas().length }}
+            <span class="etapas__barra"><i [style.width.%]="(100 * (hojas().length - sinFechasPlan())) / hojas().length"></i></span>
           </div>
           <button
             type="button"
             class="btn-chico btn-base"
             *puede="'proyectos:editar'"
-            [disabled]="borradores().size > 0 || sinFechasPlan() > 0 || !tareasResource.value().length"
-            [title]="borradores().size ? 'Guardá o descartá los cambios antes de fijar la línea base' : ''"
+            [disabled]="borradores().size > 0 || sinFechasPlan() > 0"
+            [title]="borradores().size ? 'Guardá o descartá los cambios antes de fijar la línea base' : sinFechasPlan() ? 'Faltan fechas plan en ' + sinFechasPlan() + (sinFechasPlan() === 1 ? ' subtarea' : ' subtareas') : ''"
             (click)="confirmandoLineaBase.set(true)"
           >
             Fijar línea base
@@ -84,7 +104,7 @@
           <thead>
             <tr class="grupos">
               <th colspan="2"></th>
-              <th colspan="2" class="grupo grupo--plan">Plan · línea base</th>
+              <th colspan="2" class="grupo grupo--plan">Planificación</th>
               <th colspan="3" class="grupo grupo--real">Real</th>
               <th colspan="2" class="grupo grupo--control">Control</th>
             </tr>
@@ -112,14 +132,20 @@
                       </button>
                     }
                     <span>{{ fila.tarea.nombre }}</span>
+                    @if (fila.cambios) {
+                      <button type="button" class="btn-historial" [title]="'Historial del plan (' + fila.cambios + (fila.cambios === 1 ? ' cambio)' : ' cambios)')" [attr.aria-label]="'Historial del plan de ' + fila.tarea.nombre" (click)="verHistorial(fila)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l3 2"></path></svg>
+                        {{ fila.cambios }}
+                      </button>
+                    }
                   </div>
                 </td>
-                @if (puedeEditar() && !fila.hijos && !lineaBase()) {
-                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaInicio ?? ''" [min]="proyecto.fechaInicio ?? ''" [max]="proyecto.fechaFin ?? ''" [attr.aria-label]="'Inicio plan de ' + fila.tarea.nombre" (change)="editarFecha(fila.tarea, 'fechaInicio', $any($event.target).value)" /></td>
-                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaFin ?? ''" [min]="fila.fechas.fechaInicio ?? proyecto.fechaInicio ?? ''" [max]="proyecto.fechaFin ?? ''" [attr.aria-label]="'Fin plan de ' + fila.tarea.nombre" (change)="editarFecha(fila.tarea, 'fechaFin', $any($event.target).value)" /></td>
+                @if (puedeEditar() && !fila.hijos && (!lineaBase() || !fila.empezada)) {
+                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaInicio ?? ''" [max]="fila.fechas.fechaFin ?? ''" [attr.aria-label]="'Inicio plan de ' + fila.tarea.nombre" (mousedown)="sugerirInicio(fila.tarea, $any($event.target))" (change)="editarFecha(fila.tarea, 'fechaInicio', $any($event.target).value)" /></td>
+                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaFin ?? ''" [min]="fila.fechas.fechaInicio ?? ''" [attr.aria-label]="'Fin plan de ' + fila.tarea.nombre" (change)="editarFecha(fila.tarea, 'fechaFin', $any($event.target).value)" /></td>
                 } @else {
-                  <td class="fecha">{{ fechaCorta(fila.fechas.fechaInicio) }}</td>
-                  <td class="fecha">{{ fechaCorta(fila.fechas.fechaFin) }}</td>
+                  <td class="fecha" [title]="fila.empezada && !fila.hijos && puedeEditar() ? 'Ya empezó: su plan no se cambia' : ''">{{ fechaCorta(fila.fechas.fechaInicio) }}</td>
+                  <td class="fecha" [title]="fila.empezada && !fila.hijos && puedeEditar() ? 'Ya empezó: su plan no se cambia' : ''">{{ fechaCorta(fila.fechas.fechaFin) }}</td>
                 }
                 @if (puedeEditar() && !fila.hijos && lineaBase()) {
                   <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaInicioReal ?? ''" [max]="hoy" [attr.aria-label]="'Inicio real de ' + fila.tarea.nombre" [class.fecha-input--real]="true" (change)="editarFecha(fila.tarea, 'fechaInicioReal', $any($event.target).value)" /></td>
@@ -171,17 +197,22 @@
 
     @if (confirmandoLineaBase()) {
       <button type="button" class="backdrop" aria-label="Cerrar" (click)="confirmandoLineaBase.set(false)"></button>
-      <div class="dialog" role="alertdialog" aria-modal="true">
-        <h2>Fijar línea base</h2>
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="fijar-titulo">
+        <h2 id="fijar-titulo">Fijar línea base</h2>
         <p class="mensaje">
-          Las fechas plan de las tareas y las del proyecto quedan congeladas y pasan a ser la referencia para medir el desvío.
-          Después ya no se pueden cambiar. ¿Fijar la línea base de <strong>{{ proyecto.nombre }}</strong>?
+          Las fechas plan pasan a ser la referencia para medir el desvío y se habilita cargar el avance.
+          Después, el plan de las tareas que no empezaron se puede ajustar y cada cambio queda en el historial.
+          ¿Fijar la línea base de <strong>{{ proyecto.nombre }}</strong>?
         </p>
         <div class="dialog__actions">
           <button type="button" class="btn btn--ghost" (click)="confirmandoLineaBase.set(false)">Cancelar</button>
           <button type="button" class="btn btn--primary" [disabled]="fijandoLineaBase()" (click)="fijarLineaBase()">{{ fijandoLineaBase() ? 'Fijando…' : 'Fijar línea base' }}</button>
         </div>
       </div>
+    }
+
+    @if (viendoHistorial(); as h) {
+      <app-cambios-plan [cambios]="cambiosPlan()" [tareas]="h.tareas" [titulo]="h.titulo" (cerrar)="viendoHistorial.set(null)" />
     }
   } @else {
     <p class="muted">Cargando…</p>

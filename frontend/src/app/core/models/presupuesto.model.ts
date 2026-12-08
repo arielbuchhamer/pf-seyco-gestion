@@ -72,8 +72,6 @@ export interface DatosImportacion {
   refCliente: string;
   atencion: string;
   descripcion: string;
-  fechaInicio: string;
-  fechaFin: string | null;
   tipoCliente?: TipoCliente | null;
   tipoObra?: TipoObra | null;
 }

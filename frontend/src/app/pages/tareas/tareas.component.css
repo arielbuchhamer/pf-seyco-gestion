@@ -56,27 +56,6 @@
   font-size: var(--texto-cuerpo);
 }
 
-/* Cartel de etapa: mismo estilo que los demás carteles (resumen-obra); azul en planificación,
-   verde (resumen-obra--ok) en seguimiento. */
-.etapa {
-  margin: 0 1.4rem 0.9rem;
-  flex-wrap: wrap;
-}
-
-.etapa:not(.resumen-obra--ok) {
-  --fondo: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
-  --borde: color-mix(in srgb, var(--color-primary) 30%, var(--color-surface));
-}
-
-.etapa > div {
-  flex: 1;
-}
-
-.etapa__falta {
-  color: var(--color-accent);
-  font-weight: 700;
-}
-
 .btn-base {
   font-weight: 700;
   color: #fff;

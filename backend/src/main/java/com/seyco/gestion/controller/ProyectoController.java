@@ -15,8 +15,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.seyco.gestion.dto.LineaBaseDtos.CambioPlan;
 import com.seyco.gestion.entity.EstadoProyecto;
 import com.seyco.gestion.entity.Proyecto;
+import com.seyco.gestion.service.LineaBaseService;
 import com.seyco.gestion.service.ProyectoService;
 
 @RestController
@@ -24,9 +26,11 @@ import com.seyco.gestion.service.ProyectoService;
 public class ProyectoController {
 
 	private final ProyectoService proyectoService;
+	private final LineaBaseService lineaBaseService;
 
-	public ProyectoController(ProyectoService proyectoService) {
+	public ProyectoController(ProyectoService proyectoService, LineaBaseService lineaBaseService) {
 		this.proyectoService = proyectoService;
+		this.lineaBaseService = lineaBaseService;
 	}
 
 	@GetMapping
@@ -51,11 +55,18 @@ public class ProyectoController {
 		return proyectoService.actualizar(id, cambios);
 	}
 
-	// Cierre de la planificación: congela las fechas plan como línea base (ver ProyectoService).
+	// Línea base (ver LineaBaseService): fijar cierra la planificación y habilita cargar el avance.
 	@PostMapping("/{id}/linea-base")
 	@PreAuthorize("hasAuthority('proyectos:editar')")
 	public Proyecto fijarLineaBase(@PathVariable Long id) {
-		return proyectoService.fijarLineaBase(id);
+		return lineaBaseService.fijar(id);
+	}
+
+	// Historial del plan: cambios de fechas plan hechos con la línea base fijada.
+	@GetMapping("/{id}/cambios-plan")
+	@PreAuthorize("hasAuthority('proyectos:leer')")
+	public List<CambioPlan> cambiosPlan(@PathVariable Long id) {
+		return lineaBaseService.historial(id);
 	}
 
 	@GetMapping("/{id}/progreso")

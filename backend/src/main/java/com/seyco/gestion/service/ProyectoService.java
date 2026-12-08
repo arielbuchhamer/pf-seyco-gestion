@@ -1,6 +1,6 @@
 package com.seyco.gestion.service;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -25,6 +25,7 @@ import com.seyco.gestion.repository.CertificacionRepository;
 import com.seyco.gestion.repository.CostoRealRepository;
 import com.seyco.gestion.repository.HistorialEstadoTareaRepository;
 import com.seyco.gestion.repository.ItemPresupuestoRepository;
+import com.seyco.gestion.repository.CambioPlanTareaRepository;
 import com.seyco.gestion.repository.PresupuestoRepository;
 import com.seyco.gestion.repository.ProyectoRepository;
 import com.seyco.gestion.repository.TareaRepository;
@@ -40,12 +41,13 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 	private final ArchivoProyectoRepository archivoProyectoRepository;
 	private final CostoRealRepository costoRealRepository;
 	private final CertificacionRepository certificacionRepository;
+	private final CambioPlanTareaRepository cambioPlanTareaRepository;
 
 	public ProyectoService(ProyectoRepository proyectoRepository, TareaRepository tareaRepository,
 			HistorialEstadoTareaRepository historialEstadoTareaRepository, PresupuestoRepository presupuestoRepository,
 			ItemPresupuestoRepository itemPresupuestoRepository,
 			ArchivoProyectoRepository archivoProyectoRepository, CostoRealRepository costoRealRepository,
-			CertificacionRepository certificacionRepository) {
+			CertificacionRepository certificacionRepository, CambioPlanTareaRepository cambioPlanTareaRepository) {
 		super("El proyecto no existe.");
 		this.proyectoRepository = proyectoRepository;
 		this.tareaRepository = tareaRepository;
@@ -55,10 +57,11 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 		this.archivoProyectoRepository = archivoProyectoRepository;
 		this.costoRealRepository = costoRealRepository;
 		this.certificacionRepository = certificacionRepository;
+		this.cambioPlanTareaRepository = cambioPlanTareaRepository;
 	}
 
 	// Borra el proyecto con todo lo que cuelga de él: presupuesto con sus renglones, Excel
-	// original, costos reales, certificaciones y tareas con su historial. Sin cascadas en la base (ddl-auto=update), se
+	// original, costos reales, certificaciones, historial del plan y tareas con su historial. Sin cascadas en la base (ddl-auto=update), se
 	// borra a mano de las hojas hacia arriba: renglones, subtareas y después tareas.
 	@Override
 	@Transactional
@@ -74,6 +77,7 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 		});
 		archivoProyectoRepository.findByProyectoId(id).ifPresent(archivoProyectoRepository::delete);
 		certificacionRepository.deleteAll(certificacionRepository.findByProyectoIdOrderByNumeroAsc(id));
+		cambioPlanTareaRepository.deleteAll(cambioPlanTareaRepository.findByProyectoIdOrderByFechaHoraDescIdDesc(id));
 
 		List<Tarea> tareas = new ArrayList<>(tareaRepository.findByProyectoId(id));
 		tareas.sort(Comparator.comparing((Tarea t) -> t.getPadre() == null));
@@ -140,6 +144,23 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 		}
 	}
 
+	// Fechas del proyecto = las del plan de sus tareas: el inicio más temprano y el fin más tardío
+	// (no se cargan a mano ni se leen del Excel). Se recalculan cada vez que cambia el plan de
+	// una tarea (también con la línea base fijada, al ajustar tareas que no empezaron).
+	public void recalcularFechas(Long proyectoId) {
+		Proyecto proyecto = buscarPorId(proyectoId);
+		List<Tarea> tareas = tareaRepository.findByProyectoId(proyectoId);
+		LocalDate inicio = tareas.stream().map(Tarea::getFechaInicio).filter(Objects::nonNull)
+				.min(Comparator.naturalOrder()).orElse(null);
+		LocalDate fin = tareas.stream().map(Tarea::getFechaFin).filter(Objects::nonNull)
+				.max(Comparator.naturalOrder()).orElse(null);
+		if (!Objects.equals(inicio, proyecto.getFechaInicio()) || !Objects.equals(fin, proyecto.getFechaFin())) {
+			proyecto.setFechaInicio(inicio);
+			proyecto.setFechaFin(fin);
+			proyectoRepository.save(proyecto);
+		}
+	}
+
 	public Proyecto actualizar(Long id, Proyecto cambios) {
 		Proyecto existente = buscarPorId(id);
 
@@ -152,12 +173,6 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 					throw ServiceException.conflicto("Ya existe un proyecto con ese nombre.");
 				});
 
-		if (existente.getLineaBaseFecha() != null
-				&& (!Objects.equals(existente.getFechaInicio(), cambios.getFechaInicio())
-						|| !Objects.equals(existente.getFechaFin(), cambios.getFechaFin()))) {
-			throw ServiceException.conflicto("La línea base del proyecto está fijada: sus fechas no se pueden cambiar.");
-		}
-
 		existente.setNombre(cambios.getNombre());
 		existente.setDescripcion(cambios.getDescripcion());
 		existente.setCliente(cambios.getCliente());
@@ -165,40 +180,12 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 		existente.setAtencion(cambios.getAtencion());
 		existente.setTipoCliente(cambios.getTipoCliente());
 		existente.setTipoObra(cambios.getTipoObra());
-		existente.setFechaInicio(cambios.getFechaInicio());
-		existente.setFechaFin(cambios.getFechaFin());
+		// Las fechas no se editan acá: salen de las tareas (recalcularFechas).
 		if (cambios.getEstado() != null) {
 			existente.setEstado(cambios.getEstado());
 		}
 
 		return proyectoRepository.save(existente);
-	}
-
-	// Cierra la planificación: congela las fechas plan de las tareas (y las del proyecto) como
-	// línea base, contra la que se mide el desvío de las fechas reales. Pide que toda tarea sin
-	// subtareas tenga inicio y fin plan (las que tienen subtareas toman las de ellas).
-	public Proyecto fijarLineaBase(Long proyectoId) {
-		Proyecto proyecto = buscarPorId(proyectoId);
-		if (proyecto.getLineaBaseFecha() != null) {
-			throw ServiceException.conflicto("La línea base del proyecto ya está fijada.");
-		}
-		List<Tarea> tareas = tareaRepository.findByProyectoId(proyectoId);
-		if (tareas.isEmpty()) {
-			throw ServiceException.datosInvalidos("El proyecto no tiene tareas para planificar.");
-		}
-		Set<Long> conSubtareas = tareas.stream().map(Tarea::getPadreId).filter(Objects::nonNull)
-				.collect(Collectors.toSet());
-		long sinFechas = tareas.stream()
-				.filter(t -> !conSubtareas.contains(t.getId()))
-				.filter(t -> t.getFechaInicio() == null || t.getFechaFin() == null)
-				.count();
-		if (sinFechas > 0) {
-			throw ServiceException.datosInvalidos(sinFechas == 1
-					? "Falta cargar el inicio y fin plan de 1 tarea."
-					: "Falta cargar el inicio y fin plan de " + sinFechas + " tareas.");
-		}
-		proyecto.setLineaBaseFecha(LocalDateTime.now());
-		return proyectoRepository.save(proyecto);
 	}
 
 	// Seguimiento: foto del estado actual de las tareas del proyecto (CUU_18/CUU_24).

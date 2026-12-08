@@ -2,17 +2,18 @@ import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { PuedeDirective } from '../../core/directives/puede.directive';
-import { Proyecto } from '../../core/models/proyecto.model';
+import { CambioPlan, Proyecto } from '../../core/models/proyecto.model';
 import { FechasTarea, Tarea } from '../../core/models/tarea.model';
 import { AuthService } from '../../core/services/auth.service';
 import { ProyectoService } from '../../core/services/proyecto.service';
 import { TareaService } from '../../core/services/tarea.service';
-import { diasEntre, fecha, fechaCorta, hoy } from '../../core/utils/formato';
+import { diasEntre, fecha, fechaCorta, hoy, sumarDias } from '../../core/utils/formato';
 import { extraerMensajeError } from '../../core/utils/http-error';
 import { SnackbarService } from '../../shared/snackbar/snackbar.service';
 import { DIAS_EN_RIESGO, SITUACION_LABEL, Situacion, situacion } from './situacion';
 import { CabeceraComponent } from '../../shared/cabecera/cabecera.component';
 import { TareasSituacionComponent } from './tareas-situacion.component';
+import { CambiosPlanComponent } from './cambios-plan.component';
 
 type CampoFecha = Exclude<keyof FechasTarea, 'id' | 'avance'>;
 
@@ -24,15 +25,20 @@ interface FilaTarea {
   // Fechas con lo editado sin guardar; en una tarea con subtareas, el consolidado de ellas.
   fechas: FechasTarea;
   editada: boolean;
+  // Tiene inicio o fin real, o % de avance (guardados o sin guardar): su plan ya no se mueve.
+  empezada: boolean;
+  // Cambios de plan registrados (en una tarea con subtareas, los de ellas).
+  cambios: number;
   desvio: number | null;
   situacion: Situacion | null;
 }
 
 // Pantalla Tareas: carga de fechas por proyecto (pantalla "Carga de Fechas" de la preview).
 // Se elige el proyecto arriba (?proyecto=<id>) y se ve el árbol tarea › subtarea. Mientras el
-// proyecto está en planificación se cargan las fechas plan; al fijar la línea base quedan
-// congeladas y se cargan el inicio real, el fin estimado/real y el % de avance, con el desvío
-// contra la base (el avance alimenta la curva S y los indicadores del proyecto).
+// proyecto está en planificación se cargan las fechas plan; al fijar la línea base se cargan el
+// inicio real, el fin estimado/real y el % de avance, con el desvío contra el plan (el avance
+// alimenta la curva S y los indicadores). El plan de las tareas que no empezaron se puede seguir
+// ajustando: cada cambio queda en el historial del plan (por proyecto o por fila).
 // Las fechas se cargan en las subtareas; la tarea que las agrupa muestra el consolidado (igual
 // que el backend). Sin permiso tareas:editar, la grilla es de sólo lectura.
 // Con embebido = true es la solapa "Carga de fechas" de la vista del proyecto: sin ruta, título
@@ -41,7 +47,7 @@ interface FilaTarea {
 @Component({
   selector: 'app-tareas',
   standalone: true,
-  imports: [RouterLink, PuedeDirective, TareasSituacionComponent, CabeceraComponent],
+  imports: [RouterLink, PuedeDirective, TareasSituacionComponent, CabeceraComponent, CambiosPlanComponent],
   templateUrl: './tareas.component.html',
   styleUrl: './tareas.component.css',
 })
@@ -59,6 +65,11 @@ export class TareasComponent {
 
   protected readonly fecha = fecha;
   protected readonly fechaCorta = fechaCorta;
+
+  // Fecha y hora que el back guarda en UTC, como fecha local (dd/mm/aaaa).
+  protected fechaLocal(iso: string): string {
+    return new Date(iso.slice(0, 19) + 'Z').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
   protected readonly situacionLabel = SITUACION_LABEL;
   protected readonly hoy = hoy();
   protected readonly DIAS_EN_RIESGO = DIAS_EN_RIESGO;
@@ -85,6 +96,29 @@ export class TareasComponent {
   );
 
   protected readonly lineaBase = computed(() => this.proyectoResource.value()?.lineaBaseFecha ?? null);
+
+  // ── Historial del plan ──
+  // Cambios de fechas plan hechos con la línea base fijada (lo registra el back al guardar).
+  protected readonly cambiosResource = httpResource<CambioPlan[]>(
+    () => {
+      const id = this.proyectoId();
+      return id ? `/api/proyectos/${id}/cambios-plan` : undefined;
+    },
+    { defaultValue: [] },
+  );
+  protected readonly cambiosPlan = computed(() => this.cambiosResource.value());
+  private readonly cambiosPorTarea = computed(() => {
+    const mapa = new Map<number, number>();
+    for (const c of this.cambiosPlan()) mapa.set(c.tareaId, (mapa.get(c.tareaId) ?? 0) + 1);
+    return mapa;
+  });
+  // Historial abierto desde el botón de una fila (en una tarea, incluye los de sus subtareas).
+  protected readonly viendoHistorial = signal<{ tareas: number[]; titulo: string } | null>(null);
+
+  verHistorial(fila: FilaTarea): void {
+    const ids = [fila.tarea.id, ...(this.hijosPorPadre().get(fila.tarea.id) ?? []).map((t) => t.id)];
+    this.viendoHistorial.set({ tareas: ids, titulo: `${fila.tarea.numero ?? ''} ${fila.tarea.nombre}`.trim() });
+  }
 
   elegirProyecto(id: string): void {
     this.borradores.set(new Map());
@@ -113,7 +147,7 @@ export class TareasComponent {
   }
 
   // Tareas sin subtareas: donde se cargan las fechas y lo que cuenta en la barra de situación.
-  private readonly hojas = computed(() => this.tareasResource.value().filter((t) => !this.hijosPorPadre().has(t.id)));
+  protected readonly hojas = computed(() => this.tareasResource.value().filter((t) => !this.hijosPorPadre().has(t.id)));
 
   protected readonly filas = computed<FilaTarea[]>(() => {
     const hijos = this.hijosPorPadre();
@@ -130,6 +164,9 @@ export class TareasComponent {
         abierta: !cerradas.has(tarea.id),
         fechas,
         editada: borradores.has(tarea.id) || subtareas.some((s) => borradores.has(s.id)),
+        // Como el back: empezó si lo dice lo guardado o lo que está sin guardar.
+        empezada: [tarea, fechas].some((f) => !!(f.fechaInicioReal || f.fechaFinReal || f.avance != null)),
+        cambios: [tarea, ...subtareas].reduce((n, t) => n + (this.cambiosPorTarea().get(t.id) ?? 0), 0),
         desvio,
         situacion: conBase ? situacion(desvio) : null,
       };
@@ -166,6 +203,33 @@ export class TareasComponent {
     return porSituacion;
   });
 
+  // Tareas sin subtareas en el orden de la grilla (tarea › subtareas), estén abiertas o no.
+  private readonly hojasEnOrden = computed(() => {
+    const hijos = this.hijosPorPadre();
+    return this.tareasResource
+      .value()
+      .filter((t) => t.padreId == null)
+      .sort(ordenar)
+      .flatMap((t) => hijos.get(t.id) ?? [t]);
+  });
+
+  // Al hacer clic en un inicio plan vacío se carga el fin de la subtarea anterior + 1 día, así el
+  // calendario (que con el campo vacío abre en hoy) arranca ahí. Queda como cambio sin guardar:
+  // se puede cambiar o descartar. Sólo con el mouse: recorrer la grilla con Tab no completa nada.
+  sugerirInicio(tarea: Tarea, input: HTMLInputElement): void {
+    if (input.value) return;
+    const hojas = this.hojasEnOrden();
+    const anterior = hojas[hojas.findIndex((t) => t.id === tarea.id) - 1];
+    const fin = anterior ? this.fechasDe(anterior).fechaFin : null;
+    if (!fin) return;
+    const sugerida = sumarDias(fin, 1);
+    const finPropio = this.fechasDe(tarea).fechaFin;
+    if (finPropio && sugerida > finPropio) return;
+    // El valor va directo al campo para que el calendario, que se abre en este mismo clic, ya lo tome.
+    input.value = sugerida;
+    this.editarFecha(tarea, 'fechaInicio', sugerida);
+  }
+
   editarFecha(tarea: Tarea, campo: CampoFecha, valor: string): void {
     this.editar(tarea, { [campo]: valor || null });
   }
@@ -200,6 +264,7 @@ export class TareasComponent {
         this.borradores.set(new Map());
         this.snackbar.mostrar('Fechas guardadas.');
         this.tareasResource.reload();
+        this.cambiosResource.reload();
         this.cambio.emit();
       },
       error: (err) => {
@@ -220,9 +285,8 @@ export class TareasComponent {
       next: () => {
         this.fijandoLineaBase.set(false);
         this.confirmandoLineaBase.set(false);
-        this.snackbar.mostrar('Línea base fijada. Ya se pueden cargar las fechas reales.');
-        this.proyectoResource.reload();
-        this.cambio.emit();
+        this.snackbar.mostrar('Línea base fijada. Ya se puede cargar el avance.');
+        this.recargarLineaBase();
       },
       error: (err) => {
         this.fijandoLineaBase.set(false);
@@ -230,6 +294,12 @@ export class TareasComponent {
         this.snackbar.mostrar(extraerMensajeError(err, 'No se pudo fijar la línea base.'), 'error');
       },
     });
+  }
+
+  private recargarLineaBase(): void {
+    this.proyectoResource.reload();
+    this.cambiosResource.reload();
+    this.cambio.emit();
   }
 
   alternar(tareaId: number): void {

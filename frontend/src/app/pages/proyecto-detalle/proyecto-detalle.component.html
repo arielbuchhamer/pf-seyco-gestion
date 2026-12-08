@@ -20,10 +20,12 @@
           <h1>{{ proyecto.nombre }}</h1>
           <span class="badge" [class]="'badge badge--' + proyecto.estado.toLowerCase()">{{ estadoLabel[proyecto.estado] }}</span>
         </div>
-        <div class="meta" [class.vencido]="vencido()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>
-          {{ fecha(proyecto.fechaInicio) }} → {{ fecha(proyecto.fechaFin) }}{{ vencido() ? ' · plazo vencido' : '' }}
-        </div>
+        @if (proyecto.fechaInicio || proyecto.fechaFin) {
+          <div class="meta" [class.vencido]="vencido()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>
+            {{ fecha(proyecto.fechaInicio) }} → {{ fecha(proyecto.fechaFin) }}{{ vencido() ? ' · plazo vencido' : '' }}
+          </div>
+        }
       </div>
       <div class="cabecera__acciones">
         <a class="accion accion--reporte" [routerLink]="['/proyectos', proyecto.id, 'reporte']">
@@ -145,16 +147,7 @@
             <span>Descripción</span>
             <textarea formControlName="descripcion" rows="3"></textarea>
           </label>
-          <div class="field-row">
-            <label class="field">
-              <span>Fecha inicio</span>
-              <input type="date" formControlName="fechaInicio" />
-            </label>
-            <label class="field">
-              <span>Fecha fin</span>
-              <input type="date" formControlName="fechaFin" />
-            </label>
-          </div>
+          <p class="field__hint" style="margin: 0; font-size: var(--texto-secundario)">Las fechas del proyecto salen de las fechas plan de sus tareas (solapa Carga de fechas).</p>
           <div class="dialog__actions">
             <button type="button" class="btn btn--ghost" (click)="mostrarEditar.set(false)">Cancelar</button>
             <button type="submit" class="btn btn--primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>

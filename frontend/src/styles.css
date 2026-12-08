@@ -1719,3 +1719,125 @@ app-tareas .acciones {
 .nota-cac--gris {
   color: var(--color-text-muted);
 }
+
+/* Carga de fechas: botón de historial del plan por fila (en la grilla de tareas; acá por el
+   budget de CSS del componente). */
+.btn-historial {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--color-accent);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: var(--texto-chico);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Carga de fechas: pasos de la etapa del proyecto (planificación → seguimiento), en la cabecera
+   de la grilla. Acá por el budget de CSS del componente. */
+.etapas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.85rem 1.4rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.etapas__pasos {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.etapas__paso {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--texto-cuerpo);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.etapas__paso small {
+  display: block;
+  font-size: var(--texto-chico);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.etapas__num {
+  width: 1.6rem;
+  height: 1.6rem;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 2px solid var(--color-border);
+  font-size: var(--texto-chico);
+  font-weight: 700;
+}
+
+.etapas__paso--actual {
+  color: var(--color-ink);
+}
+
+.etapas__paso--actual .etapas__num {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.etapas__paso--hecho {
+  color: var(--color-success-dark);
+}
+
+.etapas__paso--hecho .etapas__num,
+.etapas__paso--hecho ~ .etapas__paso--actual .etapas__num {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: #fff;
+}
+
+.etapas__linea {
+  flex: 0 1 4rem;
+  min-width: 1.5rem;
+  height: 2px;
+  background: var(--color-border);
+}
+
+.etapas__linea--hecha {
+  background: var(--color-success);
+}
+
+.etapas__contador {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--texto-secundario);
+  color: var(--color-text-muted);
+}
+
+.etapas__barra {
+  width: 4.5rem;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.etapas__barra i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}

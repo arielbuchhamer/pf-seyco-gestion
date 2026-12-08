@@ -51,14 +51,26 @@ export interface Proyecto {
   lineaBaseFecha: string | null;
 }
 
+// GET /api/proyectos/{id}/cambios-plan — historial del plan: cada cambio de fechas plan de una
+// tarea hecho con la línea base fijada, del más nuevo al más viejo.
+export interface CambioPlan {
+  tareaId: number;
+  numero: string | null;
+  nombre: string;
+  inicioAntes: string | null;
+  finAntes: string | null;
+  inicio: string | null;
+  fin: string | null;
+  fechaHora: string;
+  usuario: string | null;
+}
+
 export interface ProyectoInput {
   nombre: string;
   cliente?: string;
   refCliente?: string;
   atencion?: string;
   descripcion?: string;
-  fechaInicio?: string;
-  fechaFin?: string;
   estado?: EstadoProyecto;
   tipoCliente?: TipoCliente | null;
   tipoObra?: TipoObra | null;
