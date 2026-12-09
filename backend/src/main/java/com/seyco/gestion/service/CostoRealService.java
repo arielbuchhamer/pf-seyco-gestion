@@ -71,6 +71,10 @@ public class CostoRealService {
 		if (origen.getMonto() == null || origen.getMonto().signum() <= 0) {
 			throw ServiceException.datosInvalidos("El monto tiene que ser mayor a cero.");
 		}
+		// Es un gasto que ya se hizo: no puede tener fecha futura.
+		Validaciones.noFutura(origen.getFecha(), "La fecha del gasto");
+		Validaciones.largoMaximo(origen.getDescripcion(), 300, "La descripción");
+		Validaciones.largoMaximo(origen.getComprobante(), 100, "El comprobante");
 		destino.setFecha(origen.getFecha());
 		destino.setRubro(origen.getRubro());
 		destino.setDescripcion(origen.getDescripcion().trim());

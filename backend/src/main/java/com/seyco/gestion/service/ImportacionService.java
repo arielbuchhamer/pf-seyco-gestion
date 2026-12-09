@@ -103,6 +103,8 @@ public class ImportacionService {
 		if (datos == null || datos.nombre() == null || datos.nombre().isBlank()) {
 			throw ServiceException.datosInvalidos("El nombre del proyecto es obligatorio.");
 		}
+		ProyectoService.validarDatos(datos.nombre(), datos.cliente(), datos.refCliente(), datos.atencion(),
+				datos.descripcion());
 		Integer plazo = resultado.encabezado().plazoDias();
 
 		Proyecto proyecto = new Proyecto();

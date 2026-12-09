@@ -89,6 +89,7 @@
         [proyectoId]="proyectoId()"
         [tareas]="tareasResource.value()"
         [presupuesto]="presupuesto()"
+        [lineaBase]="!!proyecto.lineaBaseFecha"
         (verPresupuesto)="irAlPresupuesto($event)"
         (cambio)="recargar()"
       />

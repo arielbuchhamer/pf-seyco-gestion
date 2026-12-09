@@ -2,11 +2,13 @@ package com.seyco.gestion.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +67,21 @@ class LineaBaseServiceTest {
 	void noFijaSiFaltanFechasPlan() {
 		tarea.setFechaFin(null);
 		assertThrows(ServiceException.class, () -> servicio.fijar(1L));
+	}
+
+	@Test
+	void seDeshaceSiNingunaTareaEmpezo() {
+		proyecto.setLineaBaseFecha(LocalDateTime.now());
+		servicio.deshacer(1L);
+		assertNull(proyecto.getLineaBaseFecha());
+	}
+
+	@Test
+	void noSeDeshaceConAvanceCargado() {
+		proyecto.setLineaBaseFecha(LocalDateTime.now());
+		tarea.setAvance(20);
+		assertThrows(ServiceException.class, () -> servicio.deshacer(1L));
+		assertNotNull(proyecto.getLineaBaseFecha());
 	}
 
 	@Test

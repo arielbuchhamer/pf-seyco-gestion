@@ -7,13 +7,14 @@ import { FechasTarea, Tarea } from '../../core/models/tarea.model';
 import { AuthService } from '../../core/services/auth.service';
 import { ProyectoService } from '../../core/services/proyecto.service';
 import { TareaService } from '../../core/services/tarea.service';
-import { diasEntre, fecha, fechaCorta, hoy, sumarDias } from '../../core/utils/formato';
+import { diasEntre, fecha, fechaCorta, hoy } from '../../core/utils/formato';
 import { extraerMensajeError } from '../../core/utils/http-error';
 import { SnackbarService } from '../../shared/snackbar/snackbar.service';
 import { DIAS_EN_RIESGO, SITUACION_LABEL, Situacion, situacion } from './situacion';
 import { CabeceraComponent } from '../../shared/cabecera/cabecera.component';
 import { TareasSituacionComponent } from './tareas-situacion.component';
 import { CambiosPlanComponent } from './cambios-plan.component';
+import { CampoFechaComponent } from '../../shared/campo-fecha/campo-fecha.component';
 
 type CampoFecha = Exclude<keyof FechasTarea, 'id' | 'avance'>;
 
@@ -43,11 +44,12 @@ interface FilaTarea {
 // que el backend). Sin permiso tareas:editar, la grilla es de sólo lectura.
 // Con embebido = true es la solapa "Carga de fechas" de la vista del proyecto: sin ruta, título
 // ni selector de proyecto, y avisa con (cambio) cada vez que guarda, para que el proyecto recargue.
-// (El cambio de estado de las tareas queda para más adelante.)
+// El estado de cada tarea sale del % de avance (lo calcula el back al guardar): 100 % completada,
+// con inicio real o algo de avance en progreso. Con todas al 100 % el proyecto queda finalizado.
 @Component({
   selector: 'app-tareas',
   standalone: true,
-  imports: [RouterLink, PuedeDirective, TareasSituacionComponent, CabeceraComponent, CambiosPlanComponent],
+  imports: [RouterLink, PuedeDirective, TareasSituacionComponent, CabeceraComponent, CambiosPlanComponent, CampoFechaComponent],
   templateUrl: './tareas.component.html',
   styleUrl: './tareas.component.css',
 })
@@ -203,33 +205,17 @@ export class TareasComponent {
     return porSituacion;
   });
 
-  // Tareas sin subtareas en el orden de la grilla (tarea › subtareas), estén abiertas o no.
-  private readonly hojasEnOrden = computed(() => {
-    const hijos = this.hijosPorPadre();
-    return this.tareasResource
-      .value()
-      .filter((t) => t.padreId == null)
-      .sort(ordenar)
-      .flatMap((t) => hijos.get(t.id) ?? [t]);
-  });
+  // Alguna tarea con avance cargado (guardado): con eso la línea base ya no se puede deshacer.
+  protected readonly algunaEmpezada = computed(() =>
+    this.tareasResource.value().some((t) => !!(t.fechaInicioReal || t.fechaFinReal || t.avance != null)),
+  );
 
-  // Al hacer clic en un inicio plan vacío se carga el fin de la subtarea anterior + 1 día, así el
-  // calendario (que con el campo vacío abre en hoy) arranca ahí. Queda como cambio sin guardar:
-  // se puede cambiar o descartar. Sólo con el mouse: recorrer la grilla con Tab no completa nada.
-  sugerirInicio(tarea: Tarea, input: HTMLInputElement): void {
-    if (input.value) return;
-    const hojas = this.hojasEnOrden();
-    const anterior = hojas[hojas.findIndex((t) => t.id === tarea.id) - 1];
-    const fin = anterior ? this.fechasDe(anterior).fechaFin : null;
-    if (!fin) return;
-    const sugerida = sumarDias(fin, 1);
-    const finPropio = this.fechasDe(tarea).fechaFin;
-    if (finPropio && sugerida > finPropio) return;
-    // El valor va directo al campo para que el calendario, que se abre en este mismo clic, ya lo tome.
-    input.value = sugerida;
-    this.editarFecha(tarea, 'fechaInicio', sugerida);
+  // La más tardía de dos fechas ISO (para el mínimo del fin plan: hoy o el inicio, la que sea mayor).
+  protected mayorFecha(a: string | null, b: string | null): string | null {
+    return mayor(a, b);
   }
 
+  // Las fechas vacías se muestran como «—» y no se precargan: se elige cada una en el calendario.
   editarFecha(tarea: Tarea, campo: CampoFecha, valor: string): void {
     this.editar(tarea, { [campo]: valor || null });
   }
@@ -292,6 +278,27 @@ export class TareasComponent {
         this.fijandoLineaBase.set(false);
         this.confirmandoLineaBase.set(false);
         this.snackbar.mostrar(extraerMensajeError(err, 'No se pudo fijar la línea base.'), 'error');
+      },
+    });
+  }
+
+  protected readonly confirmandoDeshacer = signal(false);
+
+  deshacerLineaBase(): void {
+    const id = this.proyectoId();
+    if (!id) return;
+    this.fijandoLineaBase.set(true);
+    this.proyectoService.deshacerLineaBase(id).subscribe({
+      next: () => {
+        this.fijandoLineaBase.set(false);
+        this.confirmandoDeshacer.set(false);
+        this.snackbar.mostrar('Línea base deshecha: el proyecto volvió a planificación.');
+        this.recargarLineaBase();
+      },
+      error: (err) => {
+        this.fijandoLineaBase.set(false);
+        this.confirmandoDeshacer.set(false);
+        this.snackbar.mostrar(extraerMensajeError(err, 'No se pudo deshacer la línea base.'), 'error');
       },
     });
   }

@@ -96,14 +96,14 @@ const CAMPO_RUBRO: Record<Rubro, keyof TotalesRubro> = {
         <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
           @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
           <div class="field-row">
-            <label class="field"><span>Fecha</span><input type="date" formControlName="fecha" /></label>
+            <label class="field"><span>Fecha</span><input type="date" formControlName="fecha" [max]="hoy" /></label>
             <label class="field"><span>Rubro</span>
               <select formControlName="rubro">
                 @for (r of rubros; track r) { <option [value]="r">{{ rubroLabel[r] }}</option> }
               </select>
             </label>
           </div>
-          <label class="field"><span>Descripción</span><input type="text" formControlName="descripcion" placeholder="Ej.: 40 h de grúa 25 t" /></label>
+          <label class="field"><span>Descripción</span><input type="text" formControlName="descripcion" maxlength="300" placeholder="Ej.: 40 h de grúa 25 t" /></label>
           @if (opcionesRenglon().length) {
             <label class="field"><span>Renglón del presupuesto (opcional)</span>
               <select formControlName="itemPresupuestoId">
@@ -118,7 +118,7 @@ const CAMPO_RUBRO: Record<Rubro, keyof TotalesRubro> = {
             </label>
           }
           <div class="field-row">
-            <label class="field"><span>Comprobante</span><input type="text" formControlName="comprobante" placeholder="Factura / remito" /></label>
+            <label class="field"><span>Comprobante</span><input type="text" formControlName="comprobante" maxlength="100" placeholder="Factura / remito" /></label>
             <label class="field"><span>Monto sin IVA ($)</span><input type="number" min="0" step="0.01" formControlName="monto" /></label>
           </div>
           <div class="dialog__actions">
@@ -202,8 +202,8 @@ export class ProyectoCostosComponent {
   protected readonly form = this.fb.nonNullable.group({
     fecha: ['', Validators.required],
     rubro: ['EQUIPOS' as Rubro, Validators.required],
-    descripcion: ['', Validators.required],
-    comprobante: [''],
+    descripcion: ['', [Validators.required, Validators.maxLength(300)]],
+    comprobante: ['', [Validators.maxLength(100)]],
     monto: [0, [Validators.required, Validators.min(0.01)]],
     itemPresupuestoId: [null as number | null],
   });
@@ -220,6 +220,20 @@ export class ProyectoCostosComponent {
     return id == null ? undefined : this.porId().get(id);
   }
 
+  protected readonly hoy = hoy();
+
+  // Mismas reglas que el back, con un mensaje por cada problema.
+  private errorDeForm(): string | null {
+    const c = this.form.controls;
+    if (!c.fecha.value) return 'La fecha es obligatoria.';
+    if (c.fecha.value > this.hoy) return 'La fecha del gasto no puede ser futura.';
+    if (!c.descripcion.value.trim()) return 'La descripción es obligatoria.';
+    if (c.descripcion.hasError('maxlength')) return 'La descripción puede tener hasta 300 caracteres.';
+    if (c.comprobante.hasError('maxlength')) return 'El comprobante puede tener hasta 100 caracteres.';
+    if (!(Number(c.monto.value) > 0)) return 'El monto tiene que ser mayor a cero.';
+    return null;
+  }
+
   abrir(costo: CostoReal | null): void {
     this.form.reset(costo
       ? { fecha: costo.fecha, rubro: costo.rubro, descripcion: costo.descripcion, comprobante: costo.comprobante ?? '', monto: costo.monto,
@@ -230,8 +244,9 @@ export class ProyectoCostosComponent {
   }
 
   guardar(): void {
-    if (this.form.invalid) {
-      this.error.set('Completá fecha, rubro, descripción y un monto mayor a cero.');
+    const error = this.errorDeForm();
+    if (error) {
+      this.error.set(error);
       return;
     }
     const v = this.form.getRawValue();

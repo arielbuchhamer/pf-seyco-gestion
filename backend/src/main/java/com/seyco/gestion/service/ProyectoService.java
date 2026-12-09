@@ -125,19 +125,22 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 	// dispara CUU_8/CUU_7, no una acción manual de "cerrar proyecto"). Se llama desde
 	// TareaService después de crear una tarea o cambiar su estado.
 	// - Sin tareas: no se toca (queda como esté, típicamente PLANIFICADO).
-	// - Con al menos una tarea, todas COMPLETADA: FINALIZADO.
-	// - Con al menos una tarea, no todas completadas: EN_CURSO (cubre también reabrir una
-	//   tarea de un proyecto FINALIZADO, que lo vuelve a EN_CURSO).
+	// - Con al menos una tarea, todas COMPLETADA (100 % de avance): FINALIZADO.
+	// - Si no, con la línea base fijada: EN_CURSO (cubre también bajar el avance de una tarea de
+	//   un proyecto FINALIZADO, que lo vuelve a EN_CURSO).
+	// - Sin línea base: PLANIFICADO (todavía se están cargando las fechas plan).
 	public void recalcularEstado(Long proyectoId) {
 		List<Tarea> tareas = tareaRepository.findByProyectoId(proyectoId);
 		if (tareas.isEmpty()) {
 			return;
 		}
 
-		boolean todasCompletadas = tareas.stream().allMatch(t -> t.getEstado() == EstadoTarea.COMPLETADA);
-		EstadoProyecto nuevoEstado = todasCompletadas ? EstadoProyecto.FINALIZADO : EstadoProyecto.EN_CURSO;
-
 		Proyecto proyecto = buscarPorId(proyectoId);
+		boolean todasCompletadas = tareas.stream().allMatch(t -> t.getEstado() == EstadoTarea.COMPLETADA);
+		EstadoProyecto nuevoEstado = todasCompletadas ? EstadoProyecto.FINALIZADO
+				: proyecto.getLineaBaseFecha() != null ? EstadoProyecto.EN_CURSO
+				: EstadoProyecto.PLANIFICADO;
+
 		if (proyecto.getEstado() != nuevoEstado) {
 			proyecto.setEstado(nuevoEstado);
 			proyectoRepository.save(proyecto);
@@ -164,28 +167,38 @@ public class ProyectoService extends BaseService<Proyecto, Long> {
 	public Proyecto actualizar(Long id, Proyecto cambios) {
 		Proyecto existente = buscarPorId(id);
 
-		if (cambios.getNombre() == null || cambios.getNombre().isBlank()) {
-			throw ServiceException.datosInvalidos("El nombre es obligatorio.");
-		}
-		proyectoRepository.findByNombre(cambios.getNombre())
+		validarDatos(cambios.getNombre(), cambios.getCliente(), cambios.getRefCliente(), cambios.getAtencion(),
+				cambios.getDescripcion());
+		String nombre = cambios.getNombre().trim();
+		proyectoRepository.findByNombre(nombre)
 				.filter(otro -> !otro.getId().equals(id))
 				.ifPresent(otro -> {
 					throw ServiceException.conflicto("Ya existe un proyecto con ese nombre.");
 				});
 
-		existente.setNombre(cambios.getNombre());
+		existente.setNombre(nombre);
 		existente.setDescripcion(cambios.getDescripcion());
 		existente.setCliente(cambios.getCliente());
 		existente.setRefCliente(cambios.getRefCliente());
 		existente.setAtencion(cambios.getAtencion());
 		existente.setTipoCliente(cambios.getTipoCliente());
 		existente.setTipoObra(cambios.getTipoObra());
-		// Las fechas no se editan acá: salen de las tareas (recalcularFechas).
-		if (cambios.getEstado() != null) {
-			existente.setEstado(cambios.getEstado());
-		}
+		// Ni las fechas ni el estado se editan acá: las fechas salen de las tareas (recalcularFechas)
+		// y el estado, del avance y la línea base (recalcularEstado).
 
 		return proyectoRepository.save(existente);
+	}
+
+	// Mismos largos que las columnas de la tabla proyecto. También lo usa la importación.
+	static void validarDatos(String nombre, String cliente, String refCliente, String atencion, String descripcion) {
+		if (nombre == null || nombre.isBlank()) {
+			throw ServiceException.datosInvalidos("El nombre es obligatorio.");
+		}
+		Validaciones.largoMaximo(nombre, 150, "El nombre");
+		Validaciones.largoMaximo(cliente, 200, "El cliente");
+		Validaciones.largoMaximo(refCliente, 200, "La referencia del cliente");
+		Validaciones.largoMaximo(atencion, 200, "El campo «Atención»");
+		Validaciones.largoMaximo(descripcion, 1000, "La descripción");
 	}
 
 	// Seguimiento: foto del estado actual de las tareas del proyecto (CUU_18/CUU_24).

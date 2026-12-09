@@ -1,5 +1,6 @@
 package com.seyco.gestion.controller;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -28,6 +29,14 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<Mensaje> handleDatosInvalidos(Exception ex) {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 				.body(new Mensaje("Hay datos inválidos. Revisá el formulario e intentá nuevamente."));
+	}
+
+	// Red de seguridad: un dato que la base rechaza (texto más largo que la columna, valor
+	// repetido...) y que ningún servicio validó antes. Mejor un 400 con un mensaje que un 500.
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	public ResponseEntity<Mensaje> handleDatoRechazado(DataIntegrityViolationException ex) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+				.body(new Mensaje("No se pudo guardar: algún dato es demasiado largo o no es válido. Revisá el formulario."));
 	}
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)

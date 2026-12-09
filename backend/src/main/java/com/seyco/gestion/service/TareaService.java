@@ -82,7 +82,12 @@ public class TareaService extends BaseService<Tarea, Long> {
 		Proyecto proyecto = proyectoRepository.findById(nueva.getProyecto().getId())
 				.orElseThrow(() -> ServiceException.noEncontrado("El proyecto no existe."));
 		nueva.setProyecto(proyecto);
+		validarTextos(nueva.getNombre(), nueva.getDescripcion());
 		validarFechasPlan(nueva.getNombre(), nueva.getFechaInicio(), nueva.getFechaFin());
+		validarPlanDesdeHoy(nueva.getNombre(), null, null, nueva.getFechaInicio(), nueva.getFechaFin());
+		if (proyecto.getLineaBaseFecha() != null && (nueva.getFechaInicio() == null || nueva.getFechaFin() == null)) {
+			throw ServiceException.datosInvalidos("Con la línea base fijada, la tarea nueva necesita inicio y fin plan.");
+		}
 
 		Tarea padre = null;
 		if (padreId != null) {
@@ -112,11 +117,12 @@ public class TareaService extends BaseService<Tarea, Long> {
 			nueva.setEstado(EstadoTarea.PENDIENTE);
 		}
 
+		Usuario creador = usuarioPorEmail(emailCreador);
 		Tarea creada = tareaRepository.save(nueva);
-		registrarHistorial(creada, null, creada.getEstado(), usuarioRepository.findByEmailIgnoreCaseAndFechaBajaIsNull(emailCreador).orElse(null));
+		registrarHistorial(creada, null, creada.getEstado(), creador);
 		// La tarea principal pasa a mostrar el consolidado de sus subtareas.
 		if (padre != null) {
-			consolidarFechas(padre);
+			consolidarFechas(padre, creador);
 		}
 		proyectoService.recalcularFechas(proyecto.getId());
 		// CUU_7: apenas el proyecto tiene una tarea, deja de estar PLANIFICADO.
@@ -156,9 +162,7 @@ public class TareaService extends BaseService<Tarea, Long> {
 	public Tarea actualizar(Long id, Tarea cambios, String emailUsuario) {
 		Tarea existente = buscarPorId(id);
 
-		if (cambios.getNombre() == null || cambios.getNombre().isBlank()) {
-			throw ServiceException.datosInvalidos("El nombre es obligatorio.");
-		}
+		validarTextos(cambios.getNombre(), cambios.getDescripcion());
 
 		boolean cambiaPlan = !Objects.equals(existente.getFechaInicio(), cambios.getFechaInicio())
 				|| !Objects.equals(existente.getFechaFin(), cambios.getFechaFin());
@@ -170,6 +174,8 @@ public class TareaService extends BaseService<Tarea, Long> {
 						+ "» salen de sus subtareas: cargalas en cada subtarea.");
 			}
 			validarFechasPlan(existente.getNombre(), cambios.getFechaInicio(), cambios.getFechaFin());
+			validarPlanDesdeHoy(existente.getNombre(), existente.getFechaInicio(), existente.getFechaFin(),
+					cambios.getFechaInicio(), cambios.getFechaFin());
 			if (conLineaBase) {
 				validarCambioDePlan(existente, existente, cambios.getFechaInicio(), cambios.getFechaFin());
 			}
@@ -184,8 +190,9 @@ public class TareaService extends BaseService<Tarea, Long> {
 			registrarCambioPlan(existente, cambios.getFechaInicio(), cambios.getFechaFin(), emailUsuario);
 		}
 
-		existente.setNombre(cambios.getNombre());
-		existente.setDescripcion(cambios.getDescripcion());
+		existente.setNombre(cambios.getNombre().trim());
+		existente.setDescripcion(cambios.getDescripcion() == null || cambios.getDescripcion().isBlank() ? null
+				: cambios.getDescripcion().trim());
 		existente.setFechaInicio(cambios.getFechaInicio());
 		existente.setFechaFin(cambios.getFechaFin());
 		existente.setPrioridad(cambios.getPrioridad());
@@ -193,7 +200,7 @@ public class TareaService extends BaseService<Tarea, Long> {
 
 		Tarea guardada = tareaRepository.save(existente);
 		if (guardada.getPadre() != null) {
-			consolidarFechas(guardada.getPadre());
+			consolidarFechas(guardada.getPadre(), usuarioPorEmail(emailUsuario));
 		}
 		proyectoService.recalcularFechas(guardada.getProyecto().getId());
 		return guardada;
@@ -240,6 +247,7 @@ public class TareaService extends BaseService<Tarea, Long> {
 		Set<Long> conSubtareas = tareas.stream().map(Tarea::getPadreId).filter(Objects::nonNull)
 				.collect(Collectors.toSet());
 		Set<Tarea> padresTocados = new HashSet<>();
+		Usuario usuario = usuarioPorEmail(emailUsuario);
 
 		for (Tarea cambio : cambios) {
 			Tarea tarea = cambio.getId() == null ? null : porId.get(cambio.getId());
@@ -256,17 +264,18 @@ public class TareaService extends BaseService<Tarea, Long> {
 						|| !Objects.equals(tarea.getFechaFin(), cambio.getFechaFin())) {
 					validarFechasPlan(tarea.getNombre(), cambio.getFechaInicio(), cambio.getFechaFin());
 					validarCambioDePlan(tarea, cambio, cambio.getFechaInicio(), cambio.getFechaFin());
+					validarPlanDesdeHoy(tarea.getNombre(), tarea.getFechaInicio(), tarea.getFechaFin(),
+							cambio.getFechaInicio(), cambio.getFechaFin());
 					registrarCambioPlan(tarea, cambio.getFechaInicio(), cambio.getFechaFin(), emailUsuario);
 					tarea.setFechaInicio(cambio.getFechaInicio());
 					tarea.setFechaFin(cambio.getFechaFin());
 				}
 				validarFechasReales(tarea.getNombre(), cambio.getFechaInicioReal(), cambio.getFechaFinReal());
-				if (cambio.getAvance() != null && (cambio.getAvance() < 0 || cambio.getAvance() > 100)) {
-					throw ServiceException.datosInvalidos("«" + tarea.getNombre() + "»: el avance va de 0 a 100 %.");
-				}
+				validarAvance(tarea.getNombre(), cambio.getFechaInicioReal(), cambio.getFechaFinReal(), cambio.getAvance());
 				tarea.setFechaInicioReal(cambio.getFechaInicioReal());
 				tarea.setFechaFinReal(cambio.getFechaFinReal());
 				tarea.setAvance(cambio.getAvance());
+				actualizarEstado(tarea, estadoSegunAvance(tarea), usuario);
 			} else {
 				// Sin línea base no se carga avance (si hubiera datos de antes, vienen igual).
 				if (!Objects.equals(tarea.getFechaInicioReal(), cambio.getFechaInicioReal())
@@ -275,6 +284,8 @@ public class TareaService extends BaseService<Tarea, Long> {
 					throw ServiceException.datosInvalidos("Las fechas reales y el avance se cargan con la línea base fijada.");
 				}
 				validarFechasPlan(tarea.getNombre(), cambio.getFechaInicio(), cambio.getFechaFin());
+				validarPlanDesdeHoy(tarea.getNombre(), tarea.getFechaInicio(), tarea.getFechaFin(),
+						cambio.getFechaInicio(), cambio.getFechaFin());
 				tarea.setFechaInicio(cambio.getFechaInicio());
 				tarea.setFechaFin(cambio.getFechaFin());
 			}
@@ -284,8 +295,10 @@ public class TareaService extends BaseService<Tarea, Long> {
 		}
 
 		tareaRepository.saveAll(porId.values());
-		padresTocados.forEach(this::consolidarFechas);
+		padresTocados.forEach(padre -> consolidarFechas(padre, usuario));
 		proyectoService.recalcularFechas(proyectoId);
+		// Con el 100 % en todas las tareas el proyecto pasa a FINALIZADO (y vuelve a EN_CURSO si se baja).
+		proyectoService.recalcularEstado(proyectoId);
 		return tareaRepository.findByProyectoId(proyectoId);
 	}
 
@@ -337,11 +350,82 @@ public class TareaService extends BaseService<Tarea, Long> {
 		}
 	}
 
+	// El avance tiene que cerrar con las fechas reales: para tener % hay que haber empezado, y una
+	// tarea terminada (100 %) tiene fin real, que no puede ser futuro.
+	private static void validarAvance(String tarea, LocalDate inicioReal, LocalDate finReal, Integer avance) {
+		if (avance != null && (avance < 0 || avance > 100)) {
+			throw ServiceException.datosInvalidos("«" + tarea + "»: el avance va de 0 a 100 %.");
+		}
+		if (finReal != null && inicioReal == null) {
+			throw ServiceException.datosInvalidos("«" + tarea + "»: cargá el inicio real antes del fin estimado/real.");
+		}
+		if (avance != null && avance > 0 && inicioReal == null) {
+			throw ServiceException.datosInvalidos("«" + tarea + "»: cargá el inicio real antes del % de avance.");
+		}
+		if (avance != null && avance == 100) {
+			if (finReal == null) {
+				throw ServiceException.datosInvalidos("«" + tarea + "»: con el 100 % de avance cargá el fin real.");
+			}
+			if (finReal.isAfter(LocalDate.now())) {
+				throw ServiceException.datosInvalidos("«" + tarea
+						+ "»: está al 100 %, así que el fin real no puede ser una fecha futura.");
+			}
+		}
+	}
+
+	// Lo que se planifica es de hoy en adelante. Sólo se controla la fecha que cambia: una tarea
+	// planificada antes conserva su fecha aunque ya haya pasado.
+	private static void validarPlanDesdeHoy(String tarea, LocalDate inicioAntes, LocalDate finAntes, LocalDate inicio,
+			LocalDate fin) {
+		if (!Objects.equals(inicioAntes, inicio)) {
+			Validaciones.noPasada(inicio, "«" + tarea + "»: el inicio plan");
+		}
+		if (!Objects.equals(finAntes, fin)) {
+			Validaciones.noPasada(fin, "«" + tarea + "»: el fin plan");
+		}
+	}
+
+	private static void validarTextos(String nombre, String descripcion) {
+		if (nombre == null || nombre.isBlank()) {
+			throw ServiceException.datosInvalidos("El nombre es obligatorio.");
+		}
+		Validaciones.largoMaximo(nombre, 150, "El nombre");
+		Validaciones.largoMaximo(descripcion, 1000, "La descripción");
+	}
+
+	// El estado de una tarea sale de su avance: 100 % completada; con inicio real o algo de avance,
+	// en progreso; si no, pendiente. Así no puede haber una tarea al 100 % "pendiente".
+	static EstadoTarea estadoSegunAvance(Tarea tarea) {
+		Integer avance = tarea.getAvance();
+		if (avance != null && avance >= 100) {
+			return EstadoTarea.COMPLETADA;
+		}
+		if ((avance != null && avance > 0) || tarea.getFechaInicioReal() != null) {
+			return EstadoTarea.EN_PROGRESO;
+		}
+		return EstadoTarea.PENDIENTE;
+	}
+
+	// Cambia el estado sólo si es distinto, y deja el cambio en el historial.
+	private void actualizarEstado(Tarea tarea, EstadoTarea nuevo, Usuario usuario) {
+		EstadoTarea anterior = tarea.getEstado();
+		if (anterior != nuevo) {
+			tarea.setEstado(nuevo);
+			registrarHistorial(tarea, anterior, nuevo, usuario);
+		}
+	}
+
+	private Usuario usuarioPorEmail(String email) {
+		return email == null ? null : usuarioRepository.findByEmailIgnoreCaseAndFechaBajaIsNull(email).orElse(null);
+	}
+
 	// Fechas de una tarea con subtareas = consolidado de las subtareas: plan y inicio real de
 	// punta a punta (la primera que empieza y la última que termina). El fin estimado/real es
 	// el de la última en terminar, tomando el plan de las que todavía no tienen estimación; si
 	// ninguna subtarea tiene fin estimado/real, la tarea tampoco.
-	private void consolidarFechas(Tarea padre) {
+	// El estado también se consolida: completada si lo están todas las subtareas, en progreso si
+	// alguna empezó, pendiente si ninguna.
+	private void consolidarFechas(Tarea padre, Usuario usuario) {
 		List<Tarea> subtareas = tareaRepository.findByPadre_Id(padre.getId());
 		padre.setFechaInicio(minimo(subtareas, Tarea::getFechaInicio));
 		padre.setFechaFin(maximo(subtareas, Tarea::getFechaFin));
@@ -354,6 +438,13 @@ public class TareaService extends BaseService<Tarea, Long> {
 		padre.setAvance(hayAvance
 				? (int) Math.round(subtareas.stream().mapToInt(s -> s.getAvance() == null ? 0 : s.getAvance()).average().orElse(0))
 				: null);
+		if (!subtareas.isEmpty()) {
+			EstadoTarea estado = subtareas.stream().allMatch(s -> s.getEstado() == EstadoTarea.COMPLETADA)
+					? EstadoTarea.COMPLETADA
+					: subtareas.stream().anyMatch(s -> s.getEstado() != EstadoTarea.PENDIENTE) ? EstadoTarea.EN_PROGRESO
+							: EstadoTarea.PENDIENTE;
+			actualizarEstado(padre, estado, usuario);
+		}
 		tareaRepository.save(padre);
 	}
 
@@ -378,10 +469,17 @@ public class TareaService extends BaseService<Tarea, Long> {
 		Long proyectoId = tarea.getProyecto().getId();
 		Tarea padre = tarea.getPadre();
 
+		// Con avance cargado la tarea ya forma parte del seguimiento (curva S, desvíos): no se borra.
+		if (tarea.getProyecto().getLineaBaseFecha() != null && (LineaBaseService.empezada(tarea)
+				|| tareaRepository.findByPadre_Id(tarea.getId()).stream().anyMatch(LineaBaseService::empezada))) {
+			throw ServiceException.conflicto("«" + tarea.getNombre() + "» ya tiene avance cargado: no se puede eliminar. "
+					+ "Si fue un error, borrá primero su avance en la Carga de fechas.");
+		}
+
 		borrarConSubtareas(tarea);
 		// Si era una subtarea, las fechas de la tarea que la agrupa dejan de contarla.
 		if (padre != null) {
-			consolidarFechas(padre);
+			consolidarFechas(padre, null);
 		}
 
 		proyectoService.recalcularFechas(proyectoId);

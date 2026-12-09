@@ -43,15 +43,27 @@
                   <div class="barra"><div class="barra__relleno barra__relleno--verde" [style.width.%]="(fila.completadas / fila.hijos) * 100"></div></div>
                   <span>{{ fila.completadas }}/{{ fila.hijos }}</span>
                 </div>
+              } @else {
+                <span class="estado" [class]="'estado estado--' + fila.tarea.estado">{{ estadoLabel[fila.tarea.estado] }}{{ fila.tarea.avance != null ? ' · ' + fila.tarea.avance + ' %' : '' }}</span>
               }
             </td>
             <td class="num">
-              @if (!fila.subtarea) {
-                <button type="button" class="agregar-sub" *puede="'tareas:escribir'" (click)="abrirNuevaTarea(fila.tarea.id)" [attr.aria-label]="'Agregar subtarea a ' + fila.tarea.nombre" title="Agregar subtarea">+ subtarea</button>
-              }
-              @if (fila.monto != null) {
-                <button type="button" class="monto" (click)="irAlPresupuesto(fila.tarea.id)" [attr.aria-label]="'Ver presupuesto de ' + fila.tarea.nombre">{{ pesos(fila.monto) }}</button>
-              }
+              <div class="acciones-fila">
+                @if (!fila.subtarea) {
+                  <button type="button" class="agregar-sub" *puede="'tareas:escribir'" (click)="abrirNuevaTarea(fila.tarea.id)" [attr.aria-label]="'Agregar subtarea a ' + fila.tarea.nombre" title="Agregar subtarea">+ subtarea</button>
+                }
+                @if (fila.monto != null) {
+                  <button type="button" class="monto" (click)="irAlPresupuesto(fila.tarea.id)" [attr.aria-label]="'Ver presupuesto de ' + fila.tarea.nombre">{{ pesos(fila.monto) }}</button>
+                }
+                <ng-container *puede="'tareas:editar'">
+                  <button type="button" class="icono" (click)="abrirEditar(fila.tarea)" [attr.aria-label]="'Editar ' + fila.tarea.nombre" title="Editar">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+                  </button>
+                  <button type="button" class="icono icono--eliminar" (click)="eliminando.set(fila.tarea)" [attr.aria-label]="'Eliminar ' + fila.tarea.nombre" title="Eliminar">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>
+                  </button>
+                </ng-container>
+              </div>
             </td>
           </tr>
         } @empty {
@@ -67,41 +79,54 @@
 @if (mostrarForm()) {
   <button type="button" class="backdrop" aria-label="Cerrar" (click)="mostrarForm.set(false)"></button>
   <div class="dialog" role="dialog" aria-modal="true">
-    <h2>{{ form.controls.padreId.value ? 'Nueva subtarea' : 'Nueva tarea' }}</h2>
+    <h2>
+      @if (editando(); as t) {
+        Editar {{ t.padreId ? 'subtarea' : 'tarea' }} {{ t.numero ?? '' }}
+      } @else {
+        {{ form.controls.padreId.value ? 'Nueva subtarea' : 'Nueva tarea' }}
+      }
+    </h2>
     <form [formGroup]="form" (ngSubmit)="guardarTarea()" novalidate>
       @if (errorForm()) {
         <p class="error" role="alert">{{ errorForm() }}</p>
       }
-      <label class="field">
-        <span>¿Dónde va?</span>
-        <select formControlName="padreId">
-          <option value="">Es una tarea principal</option>
-          @for (t of principales(); track t.id) {
-            <option [value]="t.id">Subtarea de {{ t.numero ? t.numero + ' · ' : '' }}{{ t.nombre }}</option>
-          }
-        </select>
-      </label>
+      @if (!editando()) {
+        <label class="field">
+          <span>¿Dónde va?</span>
+          <select formControlName="padreId">
+            <option value="">Es una tarea principal</option>
+            @for (t of principales(); track t.id) {
+              <option [value]="t.id">Subtarea de {{ t.numero ? t.numero + ' · ' : '' }}{{ t.nombre }}</option>
+            }
+          </select>
+        </label>
+      }
       <label class="field">
         <span>Nombre</span>
-        <input type="text" formControlName="nombre" autocomplete="off" />
+        <input type="text" formControlName="nombre" autocomplete="off" maxlength="150" />
         @if (form.controls.nombre.invalid && form.controls.nombre.touched) {
-          <small class="field__error">El nombre es obligatorio.</small>
+          <small class="field__error">{{ form.controls.nombre.hasError('maxlength') ? 'Hasta 150 caracteres.' : 'El nombre es obligatorio.' }}</small>
         }
       </label>
       <label class="field">
         <span>Descripción</span>
-        <textarea formControlName="descripcion" rows="2"></textarea>
+        <textarea formControlName="descripcion" rows="2" maxlength="1000"></textarea>
       </label>
-      <div class="field-row">
-        <label class="field">
-          <span>Fecha inicio</span>
-          <input type="date" formControlName="fechaInicio" />
-        </label>
-        <label class="field">
-          <span>Fecha fin</span>
-          <input type="date" formControlName="fechaFin" />
-        </label>
-      </div>
+      @if (fechasBloqueadas(); as motivo) {
+        <small class="field__hint">Fechas plan: {{ fechaCorta(editando()?.fechaInicio) }} → {{ fechaCorta(editando()?.fechaFin) }}. {{ motivo }}</small>
+      } @else {
+        <div class="field-row">
+          <label class="field">
+            <span>Inicio plan</span>
+            <input type="date" formControlName="fechaInicio" [min]="hoy" [max]="form.controls.fechaFin.value || null" />
+          </label>
+          <label class="field">
+            <span>Fin plan</span>
+            <input type="date" formControlName="fechaFin" [min]="form.controls.fechaInicio.value > hoy ? form.controls.fechaInicio.value : hoy" />
+          </label>
+        </div>
+        <small class="field__hint">De hoy en adelante.{{ lineaBase() ? ' Con la línea base fijada, el cambio queda en el historial del plan.' : ' Opcionales: también se cargan en Carga de fechas.' }}</small>
+      }
       <label class="field">
         <span>Prioridad</span>
         <select formControlName="prioridad">
@@ -121,8 +146,13 @@
       </label>
       <div class="dialog__actions">
         <button type="button" class="btn btn--ghost" (click)="mostrarForm.set(false)">Cancelar</button>
-        <button type="submit" class="btn btn--primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Crear' }}</button>
+        <button type="submit" class="btn btn--primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : editando() ? 'Guardar' : 'Crear' }}</button>
       </div>
     </form>
   </div>
+}
+
+@if (eliminando(); as t) {
+  <app-confirmar-dialog titulo="Eliminar tarea" pregunta="¿Desea eliminar" [nombre]="textoEliminar(t)"
+    [procesando]="guardando()" (confirmar)="eliminar(t)" (cancelar)="eliminando.set(null)" />
 }

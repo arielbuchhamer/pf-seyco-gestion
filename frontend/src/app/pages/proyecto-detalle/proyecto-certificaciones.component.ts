@@ -156,13 +156,15 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
                 @for (t of tipos; track t) { <option [value]="t">{{ tipoLabel[t] }}</option> }
               </select>
             </label>
-            <label class="field"><span>Fecha de emisión</span><input type="date" formControlName="fechaEmision" /></label>
+            <label class="field"><span>Fecha de emisión</span><input type="date" formControlName="fechaEmision" [max]="hoyIso" /></label>
           </div>
           <div class="field-row">
             <label class="field"><span>% del contrato</span><input type="number" min="0" max="100" step="0.5" formControlName="porcentaje" /></label>
             <label class="field"><span>Monto sin IVA ($)</span><input type="number" min="0" step="0.01" formControlName="monto" /></label>
           </div>
-          <small class="field__hint">Si cargás sólo el porcentaje, el monto se calcula sobre el contrato.</small>
+          <small class="field__hint">Si cargás sólo el porcentaje, el monto se calcula sobre el contrato.
+            @if (saldoDisponible() != null) { Saldo por certificar: <strong>{{ pesos(saldoDisponible()!) }}</strong>. }
+          </small>
           @if (form.controls.tipo.value !== 'ANTICIPO' && anticipo() > 0) {
             <label class="field"><span>Valor del ítem en el presupuesto ($) · opcional</span>
               <input type="number" min="0" step="0.01" formControlName="valorItem" (input)="aplicarValorItem()" placeholder="Ej.: 30000" />
@@ -173,7 +175,7 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
             <p class="vista-cac">Hoy, con el índice CAC (+{{ numero(p.variacion) }} %), se cobrarían <strong>{{ pesos(p.monto) }}</strong>.</p>
           }
           <div class="field-row">
-            <label class="field"><span>N° de factura</span><input type="text" formControlName="nroFactura" /></label>
+            <label class="field"><span>N° de factura</span><input type="text" formControlName="nroFactura" maxlength="50" /></label>
             <label class="field"><span>Estado</span>
               <select formControlName="estado">
                 @for (e of estados; track e) { <option [value]="e">{{ estadoLabel[e] }}</option> }
@@ -181,9 +183,9 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
             </label>
           </div>
           @if (form.controls.estado.value === 'COBRADA') {
-            <label class="field"><span>Fecha de cobro</span><input type="date" formControlName="fechaCobro" /></label>
+            <label class="field"><span>Fecha de cobro</span><input type="date" formControlName="fechaCobro" [min]="form.controls.fechaEmision.value || null" [max]="hoyIso" /></label>
           }
-          <label class="field"><span>Observaciones</span><input type="text" formControlName="observaciones" placeholder="Ej.: 200 m de zanjeo" /></label>
+          <label class="field"><span>Observaciones</span><input type="text" formControlName="observaciones" maxlength="500" placeholder="Ej.: 200 m de zanjeo" /></label>
           <div class="dialog__actions">
             <button type="button" class="btn btn--ghost" (click)="editando.set(undefined)">Cancelar</button>
             <button type="submit" class="btn btn--primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
@@ -327,7 +329,49 @@ export class ProyectoCertificacionesComponent {
     this.editando.set(c);
   }
 
+  protected readonly hoyIso = hoy();
+
+  // Lo que queda por certificar del contrato; al editar, cuenta también el monto de la que se edita.
+  protected readonly saldoDisponible = computed(() => {
+    const r = this.resumen.value();
+    if (!r || r.montoContrato == null) return null;
+    return r.saldoPorCertificar + (this.editando()?.monto ?? 0);
+  });
+
+  // Mismas reglas que el back, para avisar antes de enviar.
+  private errorDeForm(): string | null {
+    const v = this.form.getRawValue();
+    const actual = this.editando();
+    const monto = v.monto != null && String(v.monto) !== '' ? Number(v.monto) : null;
+    const porcentaje = v.porcentaje != null && String(v.porcentaje) !== '' ? Number(v.porcentaje) : null;
+    if (monto == null && porcentaje == null) return 'Cargá el monto o el porcentaje del contrato.';
+    if (monto != null && !(monto > 0)) return 'El monto tiene que ser mayor a cero.';
+    if (porcentaje != null && !(porcentaje > 0 && porcentaje <= 100)) return 'El porcentaje tiene que ser mayor a 0 y hasta 100 %.';
+    const contrato = this.resumen.value()?.montoContrato ?? null;
+    const montoFinal = monto ?? (contrato != null && porcentaje != null ? (contrato * porcentaje) / 100 : null);
+    const saldo = this.saldoDisponible();
+    if (montoFinal != null && saldo != null && montoFinal - saldo > 0.005)
+      return `Con este monto se certificaría más que el contrato: el saldo por certificar es ${pesos(Math.max(saldo, 0))}.`;
+    const otras = this.lista.value().filter((c) => c.id !== actual?.id);
+    if (v.tipo === 'ANTICIPO' && otras.some((c) => c.tipo === 'ANTICIPO')) return 'La obra ya tiene un anticipo: cargá esta como certificación de avance.';
+    if (v.tipo === 'FINAL' && otras.some((c) => c.tipo === 'FINAL')) return 'La obra ya tiene un certificado final.';
+    if (!v.fechaEmision) return 'La fecha de emisión es obligatoria.';
+    if (v.fechaEmision > this.hoyIso) return 'La fecha de emisión no puede ser futura.';
+    if (v.estado === 'COBRADA' && v.fechaCobro) {
+      if (v.fechaCobro < v.fechaEmision) return 'El cobro no puede ser anterior a la emisión.';
+      if (v.fechaCobro > this.hoyIso) return 'La fecha de cobro no puede ser futura.';
+    }
+    if ((v.nroFactura ?? '').length > 50) return 'El N° de factura puede tener hasta 50 caracteres.';
+    if ((v.observaciones ?? '').length > 500) return 'Las observaciones pueden tener hasta 500 caracteres.';
+    return null;
+  }
+
   guardar(): void {
+    const error = this.errorDeForm();
+    if (error) {
+      this.error.set(error);
+      return;
+    }
     const v = this.form.getRawValue();
     const actual = this.editando();
     // Al editar, si cambió el porcentaje y no el monto, se recalcula el monto.

@@ -50,12 +50,12 @@ public class CertificacionService {
 
 	public Certificacion crear(Long proyectoId, Certificacion nueva) {
 		Proyecto proyecto = proyectoService.buscarPorId(proyectoId);
-		int siguiente = certificacionRepository.findByProyectoIdOrderByNumeroAsc(proyectoId).stream()
-				.mapToInt(Certificacion::getNumero).max().orElse(0) + 1;
+		List<Certificacion> existentes = certificacionRepository.findByProyectoIdOrderByNumeroAsc(proyectoId);
+		int siguiente = existentes.stream().mapToInt(Certificacion::getNumero).max().orElse(0) + 1;
 		Certificacion certificacion = new Certificacion();
 		certificacion.setProyecto(proyecto);
 		certificacion.setNumero(siguiente);
-		copiar(nueva, certificacion, montoContrato(proyectoId));
+		copiar(nueva, certificacion, montoContrato(proyectoId), existentes);
 		congelarSiCobrada(certificacion, true);
 		return certificacionRepository.save(certificacion);
 	}
@@ -64,7 +64,9 @@ public class CertificacionService {
 		Certificacion certificacion = buscar(proyectoId, id);
 		BigDecimal montoAntes = certificacion.getMonto();
 		LocalDate cobroAntes = certificacion.getFechaCobro();
-		copiar(cambios, certificacion, montoContrato(proyectoId));
+		List<Certificacion> otras = certificacionRepository.findByProyectoIdOrderByNumeroAsc(proyectoId).stream()
+				.filter(c -> !c.getId().equals(id)).toList();
+		copiar(cambios, certificacion, montoContrato(proyectoId), otras);
 		boolean cambio = montoAntes.compareTo(certificacion.getMonto()) != 0
 				|| !Objects.equals(cobroAntes, certificacion.getFechaCobro());
 		congelarSiCobrada(certificacion, cambio || certificacion.getMontoCobrado() == null);
@@ -78,6 +80,7 @@ public class CertificacionService {
 		if (fechaCobro.isBefore(certificacion.getFechaEmision())) {
 			throw ServiceException.datosInvalidos("El cobro no puede ser anterior a la emisión.");
 		}
+		Validaciones.noFutura(fechaCobro, "La fecha de cobro");
 		certificacion.setEstado(EstadoCertificacion.COBRADA);
 		certificacion.setFechaCobro(fechaCobro);
 		congelarSiCobrada(certificacion, true);
@@ -203,11 +206,16 @@ public class CertificacionService {
 				.orElseThrow(() -> ServiceException.noEncontrado("La certificación no existe."));
 	}
 
-	private static void copiar(Certificacion origen, Certificacion destino, BigDecimal contrato) {
+	// otras: las demás certificaciones de la obra (sin la que se está editando), para controlar que
+	// entre todas no superen el contrato y que no haya dos anticipos ni dos certificados finales.
+	private static void copiar(Certificacion origen, Certificacion destino, BigDecimal contrato, List<Certificacion> otras) {
 		BigDecimal monto = origen.getMonto();
 		BigDecimal porcentaje = origen.getPorcentaje();
+		if (monto != null && monto.signum() <= 0) {
+			throw ServiceException.datosInvalidos("El monto tiene que ser mayor a cero.");
+		}
 		if (porcentaje != null && (porcentaje.signum() <= 0 || porcentaje.compareTo(CIEN) > 0)) {
-			throw ServiceException.datosInvalidos("El porcentaje va de 0 a 100 %.");
+			throw ServiceException.datosInvalidos("El porcentaje tiene que ser mayor a 0 y hasta 100 %.");
 		}
 		if (monto == null && porcentaje != null && contrato != null) {
 			monto = contrato.multiply(porcentaje).divide(CIEN, 2, RoundingMode.HALF_UP);
@@ -215,10 +223,27 @@ public class CertificacionService {
 		if (monto == null || monto.signum() <= 0) {
 			throw ServiceException.datosInvalidos("Cargá el monto (o el porcentaje del contrato) de la certificación.");
 		}
-		if (porcentaje == null && contrato != null && contrato.signum() > 0) {
+		// Con contrato, el porcentaje siempre sale del monto: así no queda un % viejo si se cambió el monto.
+		if (contrato != null && contrato.signum() > 0) {
 			porcentaje = monto.multiply(CIEN).divide(contrato, 2, RoundingMode.HALF_UP);
+			BigDecimal certificado = otras.stream().map(Certificacion::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
+			BigDecimal saldo = contrato.subtract(certificado);
+			if (monto.setScale(2, RoundingMode.HALF_UP).compareTo(saldo.setScale(2, RoundingMode.HALF_UP)) > 0) {
+				throw ServiceException.datosInvalidos("Con este monto se certificaría más que el contrato: el saldo por certificar es "
+						+ pesos(saldo.max(BigDecimal.ZERO)) + ".");
+			}
 		}
+
+		TipoCertificacion tipo = origen.getTipo() != null ? origen.getTipo() : TipoCertificacion.AVANCE;
+		if (tipo == TipoCertificacion.ANTICIPO && otras.stream().anyMatch(c -> c.getTipo() == TipoCertificacion.ANTICIPO)) {
+			throw ServiceException.datosInvalidos("La obra ya tiene un anticipo: cargá esta como certificación de avance.");
+		}
+		if (tipo == TipoCertificacion.FINAL && otras.stream().anyMatch(c -> c.getTipo() == TipoCertificacion.FINAL)) {
+			throw ServiceException.datosInvalidos("La obra ya tiene un certificado final.");
+		}
+
 		LocalDate emision = origen.getFechaEmision() != null ? origen.getFechaEmision() : LocalDate.now();
+		Validaciones.noFutura(emision, "La fecha de emisión");
 		EstadoCertificacion estado = origen.getEstado() != null ? origen.getEstado() : EstadoCertificacion.PENDIENTE_COBRO;
 		LocalDate cobro = estado == EstadoCertificacion.COBRADA
 				? (origen.getFechaCobro() != null ? origen.getFechaCobro() : emision)
@@ -226,8 +251,11 @@ public class CertificacionService {
 		if (cobro != null && cobro.isBefore(emision)) {
 			throw ServiceException.datosInvalidos("El cobro no puede ser anterior a la emisión.");
 		}
+		Validaciones.noFutura(cobro, "La fecha de cobro");
+		Validaciones.largoMaximo(origen.getNroFactura(), 50, "El N° de factura");
+		Validaciones.largoMaximo(origen.getObservaciones(), 500, "Las observaciones");
 
-		destino.setTipo(origen.getTipo() != null ? origen.getTipo() : TipoCertificacion.AVANCE);
+		destino.setTipo(tipo);
 		destino.setFechaEmision(emision);
 		destino.setMonto(monto.setScale(2, RoundingMode.HALF_UP));
 		destino.setPorcentaje(porcentaje);
@@ -239,6 +267,11 @@ public class CertificacionService {
 
 	private static double porcentaje(BigDecimal parte, BigDecimal total) {
 		return total.signum() == 0 ? 0 : parte.multiply(CIEN).divide(total, 2, RoundingMode.HALF_UP).doubleValue();
+	}
+
+	private static String pesos(BigDecimal monto) {
+		java.text.NumberFormat formato = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.of("es", "AR"));
+		return formato.format(monto);
 	}
 
 	private static String vacioANull(String texto) {

@@ -152,14 +152,26 @@ export class ProyectoDetalleComponent {
   protected readonly guardando = signal(false);
   protected readonly errorForm = signal<string | null>(null);
   protected readonly form = this.fb.nonNullable.group({
-    nombre: ['', [Validators.required]],
-    cliente: [''],
-    atencion: [''],
-    refCliente: [''],
-    descripcion: [''],
+    nombre: ['', [Validators.required, Validators.maxLength(150)]],
+    cliente: ['', [Validators.maxLength(200)]],
+    atencion: ['', [Validators.maxLength(200)]],
+    refCliente: ['', [Validators.maxLength(200)]],
+    descripcion: ['', [Validators.maxLength(1000)]],
     tipoCliente: [''],
     tipoObra: [''],
   });
+
+  // Mismos largos que la base (y que valida el back).
+  private errorDeForm(): string | null {
+    const c = this.form.controls;
+    if (c.nombre.hasError('required') || !c.nombre.value.trim()) return 'El nombre es obligatorio.';
+    if (c.nombre.hasError('maxlength')) return 'El nombre puede tener hasta 150 caracteres.';
+    if (c.cliente.hasError('maxlength')) return 'El cliente puede tener hasta 200 caracteres.';
+    if (c.atencion.hasError('maxlength')) return 'El campo «Atención» puede tener hasta 200 caracteres.';
+    if (c.refCliente.hasError('maxlength')) return 'La referencia puede tener hasta 200 caracteres.';
+    if (c.descripcion.hasError('maxlength')) return 'La descripción puede tener hasta 1000 caracteres.';
+    return null;
+  }
 
   abrirEditar(): void {
     const p = this.proyectoResource.value();
@@ -178,8 +190,10 @@ export class ProyectoDetalleComponent {
   }
 
   guardar(): void {
-    if (this.form.invalid) {
+    const error = this.errorDeForm();
+    if (error) {
       this.form.markAllAsTouched();
+      this.errorForm.set(error);
       return;
     }
     const { tipoCliente, tipoObra, ...resto } = this.form.getRawValue();

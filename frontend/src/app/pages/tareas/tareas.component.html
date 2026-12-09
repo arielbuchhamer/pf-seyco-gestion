@@ -97,6 +97,18 @@
             Fijar línea base
           </button>
         }
+        @if (lineaBase() && !algunaEmpezada()) {
+          <button
+            type="button"
+            class="btn-chico btn-base"
+            *puede="'proyectos:editar'"
+            [disabled]="borradores().size > 0"
+            [title]="borradores().size ? 'Guardá o descartá los cambios antes de deshacer la línea base' : 'Ninguna tarea empezó: se puede volver a planificación'"
+            (click)="confirmandoDeshacer.set(true)"
+          >
+            Deshacer línea base
+          </button>
+        }
       </div>
 
       <div class="scroll">
@@ -141,16 +153,16 @@
                   </div>
                 </td>
                 @if (puedeEditar() && !fila.hijos && (!lineaBase() || !fila.empezada)) {
-                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaInicio ?? ''" [max]="fila.fechas.fechaFin ?? ''" [attr.aria-label]="'Inicio plan de ' + fila.tarea.nombre" (mousedown)="sugerirInicio(fila.tarea, $any($event.target))" (change)="editarFecha(fila.tarea, 'fechaInicio', $any($event.target).value)" /></td>
-                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaFin ?? ''" [min]="fila.fechas.fechaInicio ?? ''" [attr.aria-label]="'Fin plan de ' + fila.tarea.nombre" (change)="editarFecha(fila.tarea, 'fechaFin', $any($event.target).value)" /></td>
+                  <td><app-campo-fecha [valor]="fila.fechas.fechaInicio" [min]="hoy" [max]="fila.fechas.fechaFin" [etiqueta]="'inicio plan de ' + fila.tarea.nombre" (cambio)="editarFecha(fila.tarea, 'fechaInicio', $event)" /></td>
+                  <td><app-campo-fecha [valor]="fila.fechas.fechaFin" [min]="mayorFecha(hoy, fila.fechas.fechaInicio)" [etiqueta]="'fin plan de ' + fila.tarea.nombre" (cambio)="editarFecha(fila.tarea, 'fechaFin', $event)" /></td>
                 } @else {
                   <td class="fecha" [title]="fila.empezada && !fila.hijos && puedeEditar() ? 'Ya empezó: su plan no se cambia' : ''">{{ fechaCorta(fila.fechas.fechaInicio) }}</td>
                   <td class="fecha" [title]="fila.empezada && !fila.hijos && puedeEditar() ? 'Ya empezó: su plan no se cambia' : ''">{{ fechaCorta(fila.fechas.fechaFin) }}</td>
                 }
                 @if (puedeEditar() && !fila.hijos && lineaBase()) {
-                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaInicioReal ?? ''" [max]="hoy" [attr.aria-label]="'Inicio real de ' + fila.tarea.nombre" [class.fecha-input--real]="true" (change)="editarFecha(fila.tarea, 'fechaInicioReal', $any($event.target).value)" /></td>
-                  <td><input type="date" class="fecha-input" [value]="fila.fechas.fechaFinReal ?? ''" [min]="fila.fechas.fechaInicioReal ?? ''" [attr.aria-label]="'Fin estimado o real de ' + fila.tarea.nombre" [class.fecha-input--real]="true" (change)="editarFecha(fila.tarea, 'fechaFinReal', $any($event.target).value)" /></td>
-                  <td class="centro"><input type="number" min="0" max="100" step="5" class="fecha-input avance-input" [value]="fila.fechas.avance ?? ''" [attr.aria-label]="'% de avance de ' + fila.tarea.nombre" (change)="editarAvance(fila.tarea, $any($event.target).value)" /></td>
+                  <td><app-campo-fecha [valor]="fila.fechas.fechaInicioReal" [max]="hoy" [real]="true" [etiqueta]="'inicio real de ' + fila.tarea.nombre" (cambio)="editarFecha(fila.tarea, 'fechaInicioReal', $event)" /></td>
+                  <td><app-campo-fecha [valor]="fila.fechas.fechaFinReal" [min]="fila.fechas.fechaInicioReal" [max]="fila.fechas.avance === 100 ? hoy : null" [real]="true" [etiqueta]="'fin estimado o real de ' + fila.tarea.nombre" (cambio)="editarFecha(fila.tarea, 'fechaFinReal', $event)" /></td>
+                  <td class="centro"><input type="number" min="0" max="100" step="5" placeholder="—" class="fecha-input avance-input" [value]="fila.fechas.avance ?? ''" [attr.aria-label]="'% de avance de ' + fila.tarea.nombre" (change)="editarAvance(fila.tarea, $any($event.target).value)" /></td>
                 } @else {
                   <td class="fecha muted">{{ fechaCorta(fila.fechas.fechaInicioReal) }}</td>
                   <td class="fecha muted">{{ fechaCorta(fila.fechas.fechaFinReal) }}</td>
@@ -207,6 +219,21 @@
         <div class="dialog__actions">
           <button type="button" class="btn btn--ghost" (click)="confirmandoLineaBase.set(false)">Cancelar</button>
           <button type="button" class="btn btn--primary" [disabled]="fijandoLineaBase()" (click)="fijarLineaBase()">{{ fijandoLineaBase() ? 'Fijando…' : 'Fijar línea base' }}</button>
+        </div>
+      </div>
+    }
+
+    @if (confirmandoDeshacer()) {
+      <button type="button" class="backdrop" aria-label="Cerrar" (click)="confirmandoDeshacer.set(false)"></button>
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="deshacer-titulo">
+        <h2 id="deshacer-titulo">Deshacer línea base</h2>
+        <p class="mensaje">
+          El proyecto vuelve a planificación: se pueden cambiar todas las fechas plan y se borra el historial de cambios del plan.
+          Se puede porque ninguna tarea tiene avance cargado. ¿Deshacer la línea base de <strong>{{ proyecto.nombre }}</strong>?
+        </p>
+        <div class="dialog__actions">
+          <button type="button" class="btn btn--ghost" (click)="confirmandoDeshacer.set(false)">Cancelar</button>
+          <button type="button" class="btn btn--primary" [disabled]="fijandoLineaBase()" (click)="deshacerLineaBase()">{{ fijandoLineaBase() ? 'Deshaciendo…' : 'Deshacer línea base' }}</button>
         </div>
       </div>
     }

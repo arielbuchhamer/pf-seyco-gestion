@@ -182,3 +182,56 @@ tr:hover .agregar-sub,
   padding: 1.5rem 1.4rem;
   text-align: left !important;
 }
+
+/* Acciones de cada fila: + subtarea, monto, editar y eliminar. */
+.acciones-fila {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.icono {
+  display: inline-grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.icono:hover,
+.icono:focus-visible {
+  border-color: var(--color-border);
+  color: var(--color-primary);
+}
+
+.icono--eliminar:hover,
+.icono--eliminar:focus-visible {
+  color: var(--color-danger);
+}
+
+/* Estado de una subtarea (sale del % de avance). */
+.estado {
+  display: inline-block;
+  font-size: var(--texto-chico);
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-muted) 12%, var(--color-surface));
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.estado--EN_PROGRESO {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  color: var(--color-primary);
+}
+
+.estado--COMPLETADA {
+  background: color-mix(in srgb, var(--color-success) 16%, var(--color-surface));
+  color: var(--color-success-dark);
+}

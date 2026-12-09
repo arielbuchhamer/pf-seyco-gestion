@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import com.seyco.gestion.entity.EstadoTarea;
 import com.seyco.gestion.entity.Proyecto;
 import com.seyco.gestion.entity.Tarea;
 import com.seyco.gestion.entity.Usuario;
@@ -51,6 +52,9 @@ class TareaServiceTest {
 	@Mock
 	private CambioPlanTareaRepository cambioPlanTareaRepository;
 
+	// Las fechas plan van de hoy en adelante: los tests usan fechas relativas a hoy.
+	private static final LocalDate HOY = LocalDate.now();
+
 	private TareaService servicio;
 	private Proyecto proyecto;
 	private Tarea tarea;
@@ -67,8 +71,8 @@ class TareaServiceTest {
 		tarea.setId(10L);
 		tarea.setNombre("Zanjeo");
 		tarea.setProyecto(proyecto);
-		tarea.setFechaInicio(LocalDate.of(2026, 3, 1));
-		tarea.setFechaFin(LocalDate.of(2026, 3, 10));
+		tarea.setFechaInicio(HOY.plusDays(10));
+		tarea.setFechaFin(HOY.plusDays(20));
 		when(tareaRepository.findById(10L)).thenReturn(Optional.of(tarea));
 		when(tareaRepository.findByPadre_Id(10L)).thenReturn(List.of());
 		when(tareaRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -85,14 +89,14 @@ class TareaServiceTest {
 
 	@Test
 	void conLineaBaseUnCambioDePlanQuedaEnElHistorial() {
-		servicio.actualizar(10L, cambioDePlan(LocalDate.of(2026, 3, 15)), "admin@seyco.test");
+		servicio.actualizar(10L, cambioDePlan(HOY.plusDays(25)), "admin@seyco.test");
 		verify(cambioPlanTareaRepository).save(any());
-		assertEquals(LocalDate.of(2026, 3, 15), tarea.getFechaFin());
+		assertEquals(HOY.plusDays(25), tarea.getFechaFin());
 	}
 
 	@Test
 	void siLaEdicionFallaNoQuedaUnCambioDePlanEnElHistorial() {
-		Tarea cambios = cambioDePlan(LocalDate.of(2026, 3, 15));
+		Tarea cambios = cambioDePlan(HOY.plusDays(25));
 		Usuario inexistente = new Usuario();
 		inexistente.setId(99L);
 		cambios.setResponsable(inexistente);
@@ -100,7 +104,7 @@ class TareaServiceTest {
 
 		assertThrows(ServiceException.class, () -> servicio.actualizar(10L, cambios, "admin@seyco.test"));
 		verify(cambioPlanTareaRepository, never()).save(any());
-		assertEquals(LocalDate.of(2026, 3, 10), tarea.getFechaFin());
+		assertEquals(HOY.plusDays(20), tarea.getFechaFin());
 	}
 
 	@Test
@@ -110,7 +114,7 @@ class TareaServiceTest {
 		when(tareaRepository.findByPadre_Id(10L)).thenReturn(List.of(subtarea));
 
 		assertThrows(ServiceException.class,
-				() -> servicio.actualizar(10L, cambioDePlan(LocalDate.of(2026, 4, 15)), "admin@seyco.test"));
+				() -> servicio.actualizar(10L, cambioDePlan(HOY.plusDays(40)), "admin@seyco.test"));
 		verify(cambioPlanTareaRepository, never()).save(any());
 	}
 
@@ -119,10 +123,83 @@ class TareaServiceTest {
 		Tarea nueva = new Tarea();
 		nueva.setNombre("Cableado");
 		nueva.setProyecto(proyecto);
-		nueva.setFechaInicio(LocalDate.of(2026, 5, 10));
-		nueva.setFechaFin(LocalDate.of(2026, 5, 1));
+		nueva.setFechaInicio(HOY.plusDays(20));
+		nueva.setFechaFin(HOY.plusDays(10));
 
 		assertThrows(ServiceException.class, () -> servicio.crear(nueva, "admin@seyco.test", null));
 		verify(tareaRepository, never()).save(any());
+	}
+
+	@Test
+	void noSeCreaUnaTareaConElInicioPlanEnElPasado() {
+		Tarea nueva = new Tarea();
+		nueva.setNombre("Cableado");
+		nueva.setProyecto(proyecto);
+		nueva.setFechaInicio(HOY.minusDays(1));
+		nueva.setFechaFin(HOY.plusDays(5));
+
+		assertThrows(ServiceException.class, () -> servicio.crear(nueva, "admin@seyco.test", null));
+		verify(tareaRepository, never()).save(any());
+	}
+
+	@Test
+	void unPlanQueYaPasoSeConservaSiNoSeCambia() {
+		tarea.setFechaInicio(HOY.minusDays(30));
+		tarea.setFechaFin(HOY.minusDays(10));
+		Tarea cambios = cambioDePlan(HOY.minusDays(10));
+		cambios.setDescripcion("Sólo cambia la descripción");
+
+		servicio.actualizar(10L, cambios, "admin@seyco.test");
+		assertEquals("Sólo cambia la descripción", tarea.getDescripcion());
+	}
+
+	@Test
+	void elEstadoSaleDelAvance() {
+		assertEquals(EstadoTarea.PENDIENTE, TareaService.estadoSegunAvance(tarea));
+		tarea.setFechaInicioReal(HOY.minusDays(3));
+		assertEquals(EstadoTarea.EN_PROGRESO, TareaService.estadoSegunAvance(tarea));
+		tarea.setAvance(100);
+		assertEquals(EstadoTarea.COMPLETADA, TareaService.estadoSegunAvance(tarea));
+	}
+
+	@Test
+	void conElCienPorCientoHaceFaltaElFinReal() {
+		when(proyectoService.buscarPorId(1L)).thenReturn(proyecto);
+		when(tareaRepository.findByProyectoId(1L)).thenReturn(List.of(tarea));
+		Tarea cambio = new Tarea();
+		cambio.setId(10L);
+		cambio.setFechaInicio(tarea.getFechaInicio());
+		cambio.setFechaFin(tarea.getFechaFin());
+		cambio.setFechaInicioReal(HOY.minusDays(3));
+		cambio.setAvance(100);
+
+		assertThrows(ServiceException.class, () -> servicio.guardarFechas(1L, List.of(cambio), "admin@seyco.test"));
+	}
+
+	@Test
+	void alCargarElAvanceLaTareaCambiaDeEstado() {
+		when(proyectoService.buscarPorId(1L)).thenReturn(proyecto);
+		when(tareaRepository.findByProyectoId(1L)).thenReturn(List.of(tarea));
+		tarea.setEstado(EstadoTarea.PENDIENTE);
+		Tarea cambio = new Tarea();
+		cambio.setId(10L);
+		cambio.setFechaInicio(tarea.getFechaInicio());
+		cambio.setFechaFin(tarea.getFechaFin());
+		cambio.setFechaInicioReal(HOY.minusDays(3));
+		cambio.setFechaFinReal(HOY);
+		cambio.setAvance(100);
+
+		servicio.guardarFechas(1L, List.of(cambio), "admin@seyco.test");
+		assertEquals(EstadoTarea.COMPLETADA, tarea.getEstado());
+		verify(proyectoService).recalcularEstado(1L);
+	}
+
+	@Test
+	void noSeEliminaUnaTareaConAvance() {
+		tarea.setAvance(40);
+		tarea.setFechaInicioReal(HOY.minusDays(3));
+
+		assertThrows(ServiceException.class, () -> servicio.eliminar(10L));
+		verify(tareaRepository, never()).delete(any());
 	}
 }
