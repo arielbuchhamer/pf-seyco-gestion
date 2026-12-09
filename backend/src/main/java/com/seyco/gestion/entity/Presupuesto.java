@@ -39,6 +39,19 @@ public class Presupuesto {
 	@Column(name = "plazo_dias")
 	private Integer plazoDias;
 
+	// Mes base del índice CAC con el que se cotizó ("Base: 11/2025" en las Notas Comerciales del
+	// Excel), guardado como el día 1 de ese mes. null = el Excel no lo dice: se usa la fecha.
+	@Column(name = "cac_base")
+	private LocalDate cacBase;
+
+	public LocalDate getCacBase() {
+		return cacBase;
+	}
+
+	public void setCacBase(LocalDate cacBase) {
+		this.cacBase = cacBase;
+	}
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private EstadoPresupuesto estado;

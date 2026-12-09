@@ -47,7 +47,8 @@ export interface ResumenCertificacion {
   cobradoPesos?: number;
 }
 
-// Lo pendiente de cobro llevado a hoy con el índice CAC (monto × CAC actual / CAC del presupuesto).
+// Lo pendiente de cobro llevado a hoy con el índice CAC por rubro: monto × factor, donde el factor
+// pondera la variación de cada serie (mano de obra, materiales, general) por el peso de su rubro.
 export interface ActualizacionCac {
   disponible: boolean;
   motivo: string | null;
@@ -62,6 +63,19 @@ export interface ActualizacionCac {
   pendienteNominal: number;
   pendienteActualizado: number | null;
   certificaciones: { certificacionId: number; monto: number; montoActualizado: number | null }[];
+  // De dónde salió el mes base: la base CAC del Excel, la fecha del presupuesto o el inicio de obra.
+  origenBase: string | null;
+  factor: number | null;
+  series: SerieCac[];
+}
+
+export interface SerieCac {
+  serie: string;
+  rubros: string;
+  peso: number;
+  indiceBase: number;
+  indiceActual: number;
+  variacion: number;
 }
 
 export interface ComparacionRubro {

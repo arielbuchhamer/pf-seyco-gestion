@@ -38,6 +38,7 @@
           <div><dt>Proyecto</dt><dd>{{ l.encabezado.obra || 'Sin nombre (completalo al revisar)' }}</dd></div>
           <div><dt>Cliente</dt><dd>{{ l.encabezado.cliente || '—' }}</dd></div>
           <div><dt>Cotización</dt><dd>{{ fecha(l.encabezado.fecha) }}{{ l.encabezado.plazoDias != null ? ' · ' + l.encabezado.plazoDias + ' días de plazo' : '' }}</dd></div>
+          <div><dt>Base CAC</dt><dd>{{ l.encabezado.cacBase ? l.encabezado.cacBase.slice(5, 7) + "/" + l.encabezado.cacBase.slice(0, 4) : "No indicada (se usa la fecha de cotización)" }}</dd></div>
           <div><dt>Presupuesto</dt><dd>{{ pesosCorto(l.totales.total) }} <span class="muted">sin IVA</span></dd></div>
           <div><dt>Tareas</dt><dd>{{ l.cantidadTareas }} tareas · {{ l.cantidadSubtareas }} subtareas</dd></div>
         </dl>

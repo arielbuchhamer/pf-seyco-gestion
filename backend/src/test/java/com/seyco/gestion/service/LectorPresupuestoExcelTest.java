@@ -184,4 +184,23 @@ class LectorPresupuestoExcelTest {
 		assertEquals(0, BigDecimal.valueOf(esperado).compareTo(actual.setScale(2, java.math.RoundingMode.HALF_UP)),
 				() -> "esperado " + esperado + " pero fue " + actual);
 	}
+
+	// "Notas Comerciales" de la hoja RESUMEN: el mes base del CAC con el que se cotizó.
+	@Test
+	void leeLaBaseDelIndiceCacDeLasNotasComerciales() throws IOException {
+		try (Workbook libro = new HSSFWorkbook()) {
+			libro.createSheet("RESUMEN").createRow(20).createCell(1).setCellValue(
+					"3. Los precios se reajustarán siguiendo una fórmula de ajuste a convenir con el cliente, se propone "
+							+ "Indice CAC MO, GRAL y TCBN para Mo, Equipos y Materiales respectivamente. Base: 11/2025.");
+			assertEquals(LocalDate.of(2025, 11, 1), LectorPresupuestoExcel.buscarBaseCac(libro));
+		}
+	}
+
+	@Test
+	void sinBaseDelCacQuedaVacia() throws IOException {
+		try (Workbook libro = new HSSFWorkbook()) {
+			libro.createSheet("RESUMEN").createRow(3).createCell(1).setCellValue("Base de hormigón: 10/2025");
+			assertNull(LectorPresupuestoExcel.buscarBaseCac(libro), "una \"base\" que no habla del CAC no cuenta");
+		}
+	}
 }

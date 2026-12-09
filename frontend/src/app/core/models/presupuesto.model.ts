@@ -49,6 +49,8 @@ export interface EncabezadoPresupuesto {
   refCliente: string | null;
   fecha: string | null;
   plazoDias: number | null;
+  // Mes base del índice CAC ("Base: 11/2025" en las Notas Comerciales), o null.
+  cacBase: string | null;
 }
 
 // POST /api/proyectos/importacion/previsualizar
@@ -81,6 +83,7 @@ export interface PresupuestoDetalle {
   id: number;
   fecha: string | null;
   plazoDias: number | null;
+  cacBase: string | null;
   estado: EstadoPresupuesto;
   totales: TotalesRubro;
   items: NodoPresupuesto[];

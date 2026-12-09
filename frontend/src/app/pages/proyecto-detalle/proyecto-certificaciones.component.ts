@@ -35,8 +35,17 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
             <div>
               <strong>Pendientes de cobro actualizados al día de hoy con el índice CAC</strong>
               <p>
-                CAC {{ mes(k.periodoActual) }}: {{ numero(k.indiceActual) }} contra {{ mes(k.periodoBase) }} (mes del presupuesto): {{ numero(k.indiceBase) }}
-                → <strong>+{{ numero(k.variacion) }} %</strong>.
+                Cada rubro se ajusta con su índice, del CAC de {{ mes(k.periodoBase) }} ({{ k.origenBase?.toLowerCase() }}) al de {{ mes(k.periodoActual) }}:
+              </p>
+              <ul class="cartel-cac__series">
+                @for (s of k.series; track s.serie) {
+                  @if (s.peso > 0) {
+                    <li>{{ s.rubros }} ({{ numero(s.peso) }} % del presupuesto) · CAC {{ s.serie.toLowerCase() }} {{ numero(s.indiceBase) }} → {{ numero(s.indiceActual) }}: <strong>+{{ numero(s.variacion) }} %</strong></li>
+                  }
+                }
+              </ul>
+              <p>
+                Ajuste total ponderado: <strong>+{{ numero(k.variacion) }} %</strong>.
                 @if (!k.mesActualPublicado) { El índice de este mes todavía no se publicó: se usa el del mes anterior. }
                 Las certificaciones cobradas no se modifican@if (k.anticipoPorcentaje > 0) {; el anticipo del {{ numero(k.anticipoPorcentaje) }} % congela precio y no se actualiza}.
               </p>
@@ -215,6 +224,7 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
       border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-surface));
       background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)); color: var(--color-text); font-size: var(--texto-cuerpo); }
     .cartel-cac p { margin: 0.2rem 0 0; }
+    .cartel-cac__series { margin: 0.25rem 0 0; padding-left: 1.1rem; }
     .cartel-cac strong { color: var(--color-ink); }
     .cartel-cac__icono { display: inline-grid; place-items: center; flex: none; width: 1.8rem; height: 1.8rem; border-radius: 999px;
       background: var(--color-primary); color: #fff; font-weight: 700; }
@@ -279,8 +289,10 @@ export class ProyectoCertificacionesComponent {
   vistaPrevia(): { monto: number; variacion: number } | null {
     const k = this.cac.value();
     const monto = Number(this.form.controls.monto.value);
-    if (!k?.disponible || !k.indiceBase || !k.indiceActual || !monto || this.form.controls.estado.value === 'COBRADA') return null;
-    const factor = Math.max(k.indiceActual / k.indiceBase, 1);
+    // El anticipo congela precio: no se actualiza.
+    if (!k?.disponible || !k.factor || !monto || this.form.controls.estado.value === 'COBRADA'
+      || this.form.controls.tipo.value === 'ANTICIPO') return null;
+    const factor = Math.max(k.factor, 1);
     return { monto: Math.round(monto * factor * 100) / 100, variacion: k.variacion };
   }
 

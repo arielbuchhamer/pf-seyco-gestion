@@ -51,6 +51,8 @@ public class LectorPresupuestoExcel {
 
 	private static final Pattern ETIQUETA = Pattern.compile("^(a|sres|at|v/ref|obra)\\s*:\\s*(.*)$",
 			Pattern.CASE_INSENSITIVE);
+	// "... Indice CAC MO, GRAL y TCBN ... Base: 11/2025" (Notas Comerciales de la hoja RESUMEN).
+	private static final Pattern CAC_BASE = Pattern.compile("\\bbase\\s*:?\\s*(\\d{1,2})\\s*[/-]\\s*(\\d{4})\\b");
 	private static final Pattern PLAZO_EJECUCION = Pattern.compile("plazo de ejecucion\\s*:?\\s*(\\d+)\\s*dias");
 	private static final int MAX_FILAS_ENCABEZADO = 40;
 	private static final int MAX_DETALLE = 5;
@@ -563,7 +565,7 @@ public class LectorPresupuestoExcel {
 		}
 
 		return new EncabezadoPresupuesto(valores.get("obra"), valores.get("a"), valores.get("at"),
-				valores.get("v/ref"), fecha, buscarPlazo(libro));
+				valores.get("v/ref"), fecha, buscarPlazo(libro), buscarBaseCac(libro));
 	}
 
 	// Plazo cotizado: "Plazo de ejecución: N días" (texto de la hoja RESUMEN, el que ve el cliente);
@@ -585,6 +587,29 @@ public class LectorPresupuestoExcel {
 			}
 		}
 		return corridos;
+	}
+
+	// Mes base del índice CAC: un texto que menciona el CAC y dice "Base: MM/AAAA" (o la
+	// celda siguiente a una que menciona el CAC, si la nota está partida en dos celdas).
+	static LocalDate buscarBaseCac(Workbook libro) {
+		for (Sheet hoja : libro) {
+			for (Row fila : hoja) {
+				boolean hayCac = false;
+				for (Cell c : fila) {
+					String t = normalizar(texto(c));
+					hayCac |= t.contains("cac");
+					Matcher m = CAC_BASE.matcher(t);
+					if (hayCac && m.find()) {
+						int mes = Integer.parseInt(m.group(1));
+						int anio = Integer.parseInt(m.group(2));
+						if (mes >= 1 && mes <= 12 && anio >= 2000 && anio <= 2100) {
+							return LocalDate.of(anio, mes, 1);
+						}
+					}
+				}
+			}
+		}
+		return null;
 	}
 
 	private static Integer primerNumero(Row fila) {

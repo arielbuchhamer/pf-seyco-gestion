@@ -17,8 +17,13 @@ CREATE TABLE IF NOT EXISTS public.presupuesto
         CHECK (estado IN ('ABIERTO', 'CERRADO')),
     fecha       date,
     plazo_dias  integer,
-    total       numeric(19, 2)
+    total       numeric(19, 2),
+    -- mes base del índice CAC de la cotización ("Base: 11/2025" en el Excel); null = se usa fecha
+    cac_base    date
 );
+
+-- Para una base creada antes de agregar la columna.
+ALTER TABLE public.presupuesto ADD COLUMN IF NOT EXISTS cac_base date;
 
 -- item_presupuesto: renglones del presupuesto, en árbol (padre_id):
 -- CAPITULO > GRUPO > ARMADO > ITEM. Puede vincularse a una tarea.

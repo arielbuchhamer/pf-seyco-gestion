@@ -21,13 +21,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /*
- * ÍNDICE CAC (Cámara Argentina de la Construcción), nivel general, mensual.
- * Sirve para llevar a valores de hoy lo que falta cobrar de una obra (solapa Certificaciones).
+ * ÍNDICE CAC (Cámara Argentina de la Construcción), mensual, en sus tres series: nivel general,
+ * materiales y mano de obra. Sirve para llevar a valores de hoy lo que falta cobrar de una obra
+ * (solapa Certificaciones): cada rubro del presupuesto se ajusta con su serie.
  * API pública sin clave:
  *   GET https://prestamos.ikiwi.net.ar/api/cacs  -> [{period: "2026-10-01", general, materials, labour_force}]
  * El índice de un mes se publica con unas semanas de atraso: si el mes pedido todavía no está, se
@@ -41,19 +43,25 @@ public class IndiceCacService {
 	private static final Duration VIGENCIA = Duration.ofHours(6);
 	private static final Duration REINTENTO = Duration.ofMinutes(5);
 
-	// Valor del índice para un mes (periodo = día 1 del mes).
-	public record Indice(LocalDate periodo, BigDecimal valor) {
+	// Valores del índice para un mes (periodo = día 1 del mes). valor = nivel general.
+	// Si a un mes le falta la serie de materiales o de mano de obra, se usa la general.
+	public record Indice(LocalDate periodo, BigDecimal valor, BigDecimal materiales, BigDecimal manoObra) {
+
+		public Indice(LocalDate periodo, BigDecimal valor) {
+			this(periodo, valor, valor, valor);
+		}
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
-	private record Fila(LocalDate period, BigDecimal general) {
+	private record Fila(LocalDate period, BigDecimal general, BigDecimal materials,
+			@JsonProperty("labour_force") BigDecimal labourForce) {
 	}
 
 	private final String url;
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 	private final JsonMapper json = JsonMapper.builder().build();
 
-	private volatile NavigableMap<LocalDate, BigDecimal> historia = Collections.emptyNavigableMap();
+	private volatile NavigableMap<LocalDate, Indice> historia = Collections.emptyNavigableMap();
 	private volatile Instant actualizada;
 	private volatile Instant ultimoIntento;
 
@@ -63,15 +71,15 @@ public class IndiceCacService {
 
 	// Índice del mes de la fecha pedida o, si todavía no se publicó, el último anterior.
 	public Optional<Indice> al(LocalDate fecha) {
-		Map.Entry<LocalDate, BigDecimal> e = historiaVigente().floorEntry(fecha.withDayOfMonth(1));
-		return e == null ? Optional.empty() : Optional.of(new Indice(e.getKey(), e.getValue()));
+		Map.Entry<LocalDate, Indice> e = historiaVigente().floorEntry(fecha.withDayOfMonth(1));
+		return e == null ? Optional.empty() : Optional.of(e.getValue());
 	}
 
 	public Optional<Indice> hoy() {
 		return al(LocalDate.now());
 	}
 
-	private NavigableMap<LocalDate, BigDecimal> historiaVigente() {
+	private NavigableMap<LocalDate, Indice> historiaVigente() {
 		Instant ahora = Instant.now();
 		boolean vencida = actualizada == null || actualizada.plus(VIGENCIA).isBefore(ahora);
 		boolean puedeReintentar = ultimoIntento == null || ultimoIntento.plus(REINTENTO).isBefore(ahora);
@@ -94,22 +102,28 @@ public class IndiceCacService {
 			}
 			List<Fila> filas = json.readValue(respuesta.body(), new TypeReference<List<Fila>>() {
 			});
-			TreeMap<LocalDate, BigDecimal> nueva = new TreeMap<>();
+			TreeMap<LocalDate, Indice> nueva = new TreeMap<>();
 			for (Fila f : filas) {
-				if (f.period() != null && f.general() != null && f.general().signum() > 0) {
-					nueva.put(f.period().withDayOfMonth(1), f.general());
+				if (f.period() != null && positivo(f.general())) {
+					LocalDate mes = f.period().withDayOfMonth(1);
+					nueva.put(mes, new Indice(mes, f.general(), positivo(f.materials()) ? f.materials() : f.general(),
+							positivo(f.labourForce()) ? f.labourForce() : f.general()));
 				}
 			}
 			if (!nueva.isEmpty()) {
 				historia = Collections.unmodifiableNavigableMap(nueva);
 				actualizada = ahora;
 				log.info("Índice CAC actualizado: {} meses, último {} = {}", nueva.size(), nueva.lastKey(),
-						nueva.lastEntry().getValue());
+						nueva.lastEntry().getValue().valor());
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		} catch (Exception e) {
 			log.warn("No se pudo obtener el índice CAC ({}): {}", url, e.toString());
 		}
+	}
+
+	private static boolean positivo(BigDecimal v) {
+		return v != null && v.signum() > 0;
 	}
 }

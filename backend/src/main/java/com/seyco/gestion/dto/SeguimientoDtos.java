@@ -40,12 +40,20 @@ public final class SeguimientoDtos {
 			Long diasDesdeUltima, BigDecimal cobradoPesos) {
 	}
 
-	// Lo pendiente de cobro llevado a hoy con el índice CAC: monto × CAC del mes actual (o el último
-	// publicado) / CAC del mes del presupuesto. El monto de un avance ya viene neto del anticipo.
+	// Lo pendiente de cobro llevado a hoy con el índice CAC, por rubro: monto × factor, donde el
+	// factor pondera la variación de cada serie (mano de obra, materiales y general) por el peso de
+	// su rubro en el presupuesto. El monto de un avance ya viene neto del anticipo.
+	// indiceBase / indiceActual: nivel general. origenBase: de dónde salió el mes base.
 	public record ActualizacionCac(boolean disponible, String motivo, LocalDate periodoBase, BigDecimal indiceBase,
 			LocalDate periodoActual, BigDecimal indiceActual, boolean mesActualPublicado, double variacion,
 			double anticipoPorcentaje, BigDecimal pendienteNominal, BigDecimal pendienteActualizado,
-			List<CertificacionActualizada> certificaciones) {
+			List<CertificacionActualizada> certificaciones, String origenBase, BigDecimal factor,
+			List<SerieCac> series) {
+	}
+
+	// Una serie del CAC aplicada a los rubros que ajusta. peso: % del presupuesto en esos rubros.
+	public record SerieCac(String serie, String rubros, double peso, BigDecimal indiceBase, BigDecimal indiceActual,
+			double variacion) {
 	}
 
 	public record CertificacionActualizada(Long certificacionId, BigDecimal monto, BigDecimal montoActualizado) {

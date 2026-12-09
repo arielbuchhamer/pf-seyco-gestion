@@ -14,12 +14,15 @@ import org.springframework.stereotype.Service;
 import com.seyco.gestion.dto.SeguimientoDtos.ActualizacionCac;
 import com.seyco.gestion.dto.SeguimientoDtos.CertificacionActualizada;
 import com.seyco.gestion.dto.SeguimientoDtos.ResumenCertificacion;
+import com.seyco.gestion.dto.SeguimientoDtos.SerieCac;
 import com.seyco.gestion.entity.Certificacion;
 import com.seyco.gestion.entity.EstadoCertificacion;
+import com.seyco.gestion.entity.ItemPresupuesto;
 import com.seyco.gestion.entity.Presupuesto;
 import com.seyco.gestion.entity.Proyecto;
 import com.seyco.gestion.entity.TipoCertificacion;
 import com.seyco.gestion.repository.CertificacionRepository;
+import com.seyco.gestion.repository.ItemPresupuestoRepository;
 import com.seyco.gestion.repository.PresupuestoRepository;
 
 // Certificaciones de obra (solapa Certificaciones): anticipo, avances y final. El monto del
@@ -34,13 +37,16 @@ public class CertificacionService {
 	private final PresupuestoRepository presupuestoRepository;
 	private final ProyectoService proyectoService;
 	private final IndiceCacService indiceCac;
+	private final ItemPresupuestoRepository itemPresupuestoRepository;
 
 	public CertificacionService(CertificacionRepository certificacionRepository,
-			PresupuestoRepository presupuestoRepository, ProyectoService proyectoService, IndiceCacService indiceCac) {
+			PresupuestoRepository presupuestoRepository, ProyectoService proyectoService, IndiceCacService indiceCac,
+			ItemPresupuestoRepository itemPresupuestoRepository) {
 		this.certificacionRepository = certificacionRepository;
 		this.presupuestoRepository = presupuestoRepository;
 		this.proyectoService = proyectoService;
 		this.indiceCac = indiceCac;
+		this.itemPresupuestoRepository = itemPresupuestoRepository;
 	}
 
 	public List<Certificacion> listar(Long proyectoId) {
@@ -88,13 +94,17 @@ public class CertificacionService {
 	}
 
 	/*
-	 * ACTUALIZACIÓN POR ÍNDICE CAC de lo pendiente de cobro.
-	 * El presupuesto se cotizó a precios del mes de su fecha; lo que se cobra después se lleva a
-	 * valores de hoy: monto × CAC actual / CAC del mes del presupuesto. Si el CAC de este mes todavía
-	 * no se publicó, se usa el del mes anterior (el último disponible).
-	 * El anticipo congela precio: la parte cobrada como anticipo no se actualiza. Por eso el monto de
-	 * un avance es neto del anticipo (ej. ítem de $30 con anticipo del 30 % -> se certifican $21 y,
-	 * con un CAC 10 % más alto, se cobran $23,10). Las cobradas no se tocan.
+	 * ACTUALIZACIÓN POR ÍNDICE CAC, POR RUBRO, de lo pendiente de cobro.
+	 * El presupuesto se cotizó con los índices de un mes base: el que dice el Excel ("Base: 11/2025"
+	 * en las Notas Comerciales) o, si no lo dice, el mes de la fecha del presupuesto (o del inicio de
+	 * obra). Lo que se cobra después se lleva a valores de hoy ajustando cada rubro con su serie:
+	 *   mano de obra -> CAC mano de obra;  materiales -> CAC materiales;  equipos y terceros -> CAC general.
+	 *   factor = Σ peso del rubro × (índice actual / índice base) de su serie
+	 * con el peso = parte del rubro en el total del presupuesto. Si el CAC de este mes todavía no se
+	 * publicó, se usa el del mes anterior (el último disponible). El factor nunca baja de 1.
+	 * El anticipo congela precio: se cobra siempre por su valor nominal. Por eso el monto de un avance
+	 * es neto del anticipo (ej. 20 % de anticipo: un avance del 40 % sobre $100 certifica $32 y, con
+	 * un factor de 1,10, se cobran $35,20). Las cobradas no se tocan.
 	 */
 	public ActualizacionCac actualizacionCac(Long proyectoId) {
 		Proyecto proyecto = proyectoService.buscarPorId(proyectoId);
@@ -108,30 +118,32 @@ public class CertificacionService {
 				.filter(c -> c.getEstado() == EstadoCertificacion.PENDIENTE_COBRO).toList();
 		BigDecimal nominal = pendientes.stream().map(Certificacion::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
 
-		LocalDate fechaBase = fechaBase(proyecto);
-		Optional<IndiceCacService.Indice> base = fechaBase == null ? Optional.empty() : indiceCac.al(fechaBase);
+		BaseCac fechaBase = baseCac(proyecto);
+		Optional<IndiceCacService.Indice> base = fechaBase == null ? Optional.empty() : indiceCac.al(fechaBase.mes());
 		Optional<IndiceCacService.Indice> actual = indiceCac.hoy();
 		if (base.isEmpty() || actual.isEmpty()) {
-			String motivo = fechaBase == null ? "El proyecto no tiene fecha de presupuesto ni de inicio."
+			String motivo = fechaBase == null ? "El proyecto no tiene base CAC, fecha de presupuesto ni de inicio."
 					: "No se pudo obtener el índice CAC en este momento.";
 			return new ActualizacionCac(false, motivo, null, null, null, null, false, 0, anticipo, nominal, null,
-					pendientes.stream().map(c -> new CertificacionActualizada(c.getId(), c.getMonto(), null)).toList());
+					pendientes.stream().map(c -> new CertificacionActualizada(c.getId(), c.getMonto(), null)).toList(),
+					fechaBase == null ? null : fechaBase.origen(), null, List.of());
 		}
-		BigDecimal indiceBase = base.get().valor();
-		BigDecimal indiceActual = actual.get().valor();
+		Pesos pesos = pesos(proyectoId);
+		BigDecimal factor = factor(pesos, base.get(), actual.get());
 		List<CertificacionActualizada> filas = pendientes.stream()
-				.map(c -> new CertificacionActualizada(c.getId(), c.getMonto(), actualizar(c.getMonto(), indiceBase, indiceActual)))
+				.map(c -> new CertificacionActualizada(c.getId(), c.getMonto(),
+						c.getTipo() == TipoCertificacion.ANTICIPO ? redondear(c.getMonto()) : ajustar(c.getMonto(), factor)))
 				.toList();
 		BigDecimal actualizado = filas.stream().map(CertificacionActualizada::montoActualizado)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
-		double variacion = indiceActual.max(indiceBase).divide(indiceBase, 6, RoundingMode.HALF_UP)
-				.subtract(BigDecimal.ONE).multiply(CIEN).setScale(2, RoundingMode.HALF_UP).doubleValue();
 		boolean mesPublicado = actual.get().periodo().equals(LocalDate.now().withDayOfMonth(1));
-		return new ActualizacionCac(true, null, base.get().periodo(), indiceBase, actual.get().periodo(), indiceActual,
-				mesPublicado, variacion, anticipo, nominal, actualizado, filas);
+		return new ActualizacionCac(true, null, base.get().periodo(), base.get().valor(), actual.get().periodo(),
+				actual.get().valor(), mesPublicado, variacion(factor), anticipo, nominal, actualizado, filas,
+				fechaBase.origen(), factor, series(pesos, base.get(), actual.get()));
 	}
 
 	// Al cobrar, el monto actualizado al mes del cobro queda fijo (montoCobrado) y ya no cambia.
+	// El anticipo se cobra por su valor nominal (congela precio).
 	private void congelarSiCobrada(Certificacion c, boolean recalcular) {
 		if (c.getEstado() != EstadoCertificacion.COBRADA) {
 			c.setMontoCobrado(null);
@@ -142,33 +154,101 @@ public class CertificacionService {
 		if (!recalcular) {
 			return;
 		}
-		LocalDate fechaBase = fechaBase(c.getProyecto());
+		BaseCac fechaBase = c.getTipo() == TipoCertificacion.ANTICIPO ? null : baseCac(c.getProyecto());
 		LocalDate cobro = c.getFechaCobro() != null ? c.getFechaCobro() : LocalDate.now();
-		Optional<IndiceCacService.Indice> base = fechaBase == null ? Optional.empty() : indiceCac.al(fechaBase);
+		Optional<IndiceCacService.Indice> base = fechaBase == null ? Optional.empty() : indiceCac.al(fechaBase.mes());
 		Optional<IndiceCacService.Indice> alCobro = indiceCac.al(cobro);
 		if (base.isEmpty() || alCobro.isEmpty()) {
-			c.setMontoCobrado(c.getMonto()); // sin índice: se cobra el monto nominal
+			c.setMontoCobrado(redondear(c.getMonto())); // anticipo o sin índice: se cobra el monto nominal
 			c.setIndiceCac(null);
 			c.setCacPeriodo(null);
 			return;
 		}
-		c.setMontoCobrado(actualizar(c.getMonto(), base.get().valor(), alCobro.get().valor()));
+		BigDecimal factor = factor(pesos(c.getProyecto().getId()), base.get(), alCobro.get());
+		c.setMontoCobrado(ajustar(c.getMonto(), factor));
 		c.setIndiceCac(alCobro.get().valor());
 		c.setCacPeriodo(alCobro.get().periodo());
 	}
 
-	// Mes de los precios del presupuesto: la fecha del presupuesto o, si no tiene, el inicio de obra.
-	private LocalDate fechaBase(Proyecto proyecto) {
-		return presupuestoRepository.findByProyectoId(proyecto.getId()).map(Presupuesto::getFecha)
-				.orElse(proyecto.getFechaInicio());
+	// Mes base del índice y de dónde salió.
+	record BaseCac(LocalDate mes, String origen) {
 	}
 
-	// Si el presupuesto es de un mes más nuevo que el último índice publicado, no se actualiza.
-	private static BigDecimal actualizar(BigDecimal monto, BigDecimal indiceBase, BigDecimal indiceActual) {
-		if (indiceActual.compareTo(indiceBase) <= 0) {
-			return monto.setScale(2, RoundingMode.HALF_UP);
+	// 1) la base del CAC que dice el Excel; 2) la fecha del presupuesto; 3) el inicio de obra.
+	private BaseCac baseCac(Proyecto proyecto) {
+		Optional<Presupuesto> presupuesto = presupuestoRepository.findByProyectoId(proyecto.getId());
+		if (presupuesto.map(Presupuesto::getCacBase).isPresent()) {
+			return new BaseCac(presupuesto.get().getCacBase(), "Base CAC indicada en el presupuesto");
 		}
-		return monto.multiply(indiceActual).divide(indiceBase, 2, RoundingMode.HALF_UP);
+		if (presupuesto.map(Presupuesto::getFecha).isPresent()) {
+			return new BaseCac(presupuesto.get().getFecha(), "Fecha del presupuesto");
+		}
+		return proyecto.getFechaInicio() == null ? null : new BaseCac(proyecto.getFechaInicio(), "Inicio de obra");
+	}
+
+	// Peso de cada serie: parte del presupuesto en mano de obra, en materiales y en el resto
+	// (equipos y terceros). Sin presupuesto, todo va con el índice general.
+	record Pesos(double manoObra, double materiales, double general) {
+	}
+
+	private Pesos pesos(Long proyectoId) {
+		Optional<Presupuesto> presupuesto = presupuestoRepository.findByProyectoId(proyectoId);
+		if (presupuesto.isEmpty()) {
+			return new Pesos(0, 0, 1);
+		}
+		double mo = 0;
+		double mat = 0;
+		double otros = 0;
+		for (ItemPresupuesto capitulo : itemPresupuestoRepository.findByPresupuestoIdOrderByOrdenAsc(presupuesto.get().getId())) {
+			if (capitulo.getPadre() == null) {
+				mo += valor(capitulo.getManoObra());
+				mat += valor(capitulo.getMateriales());
+				otros += valor(capitulo.getEquipos()) + valor(capitulo.getTerceros());
+			}
+		}
+		double total = mo + mat + otros;
+		return total <= 0 ? new Pesos(0, 0, 1) : new Pesos(mo / total, mat / total, otros / total);
+	}
+
+	static BigDecimal factor(Pesos p, IndiceCacService.Indice base, IndiceCacService.Indice actual) {
+		BigDecimal f = razon(actual.manoObra(), base.manoObra()).multiply(BigDecimal.valueOf(p.manoObra()))
+				.add(razon(actual.materiales(), base.materiales()).multiply(BigDecimal.valueOf(p.materiales())))
+				.add(razon(actual.valor(), base.valor()).multiply(BigDecimal.valueOf(p.general())))
+				.setScale(6, RoundingMode.HALF_UP);
+		// Si el presupuesto es de un mes más nuevo que el último índice publicado, no se actualiza.
+		return f.max(BigDecimal.ONE.setScale(6));
+	}
+
+	private static List<SerieCac> series(Pesos p, IndiceCacService.Indice base, IndiceCacService.Indice actual) {
+		return List.of(
+				serie("Mano de obra", "Mano de obra", p.manoObra(), base.manoObra(), actual.manoObra()),
+				serie("Materiales", "Materiales", p.materiales(), base.materiales(), actual.materiales()),
+				serie("General", "Equipos y terceros", p.general(), base.valor(), actual.valor()));
+	}
+
+	private static SerieCac serie(String nombre, String rubros, double peso, BigDecimal base, BigDecimal actual) {
+		return new SerieCac(nombre, rubros, Math.round(peso * 10000) / 100.0, base, actual,
+				variacion(razon(actual, base)));
+	}
+
+	private static BigDecimal razon(BigDecimal actual, BigDecimal base) {
+		return actual.divide(base, 10, RoundingMode.HALF_UP);
+	}
+
+	private static double variacion(BigDecimal factor) {
+		return factor.subtract(BigDecimal.ONE).multiply(CIEN).setScale(2, RoundingMode.HALF_UP).doubleValue();
+	}
+
+	private static double valor(BigDecimal v) {
+		return v == null ? 0 : v.doubleValue();
+	}
+
+	private static BigDecimal redondear(BigDecimal monto) {
+		return monto.setScale(2, RoundingMode.HALF_UP);
+	}
+
+	private static BigDecimal ajustar(BigDecimal monto, BigDecimal factor) {
+		return monto.multiply(factor).setScale(2, RoundingMode.HALF_UP);
 	}
 
 	public void eliminar(Long proyectoId, Long id) {

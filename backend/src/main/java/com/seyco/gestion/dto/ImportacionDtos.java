@@ -37,8 +37,14 @@ public final class ImportacionDtos {
 	}
 
 	// Datos del encabezado del Excel, precargados en el formulario "Datos del proyecto".
+	// cacBase: mes base del índice CAC ("Base: 11/2025" en las Notas Comerciales), o null.
 	public record EncabezadoPresupuesto(String obra, String cliente, String atencion, String refCliente,
-			LocalDate fecha, Integer plazoDias) {
+			LocalDate fecha, Integer plazoDias, LocalDate cacBase) {
+
+		public EncabezadoPresupuesto(String obra, String cliente, String atencion, String refCliente,
+				LocalDate fecha, Integer plazoDias) {
+			this(obra, cliente, atencion, refCliente, fecha, plazoDias, null);
+		}
 	}
 
 	// POST /api/proyectos/importacion/previsualizar
@@ -56,7 +62,8 @@ public final class ImportacionDtos {
 	}
 
 	// GET /api/proyectos/{id}/presupuesto
-	public record PresupuestoDetalle(Long id, LocalDate fecha, Integer plazoDias, EstadoPresupuesto estado,
+	public record PresupuestoDetalle(Long id, LocalDate fecha, Integer plazoDias, LocalDate cacBase,
+			EstadoPresupuesto estado,
 			TotalesRubro totales, List<NodoPresupuesto> items) {
 	}
 }

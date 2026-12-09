@@ -128,6 +128,7 @@ public class ImportacionService {
 		Presupuesto presupuesto = new Presupuesto();
 		presupuesto.setProyecto(proyecto);
 		presupuesto.setFecha(resultado.encabezado().fecha());
+		presupuesto.setCacBase(resultado.encabezado().cacBase());
 		presupuesto.setPlazoDias(plazo);
 		presupuesto.setEstado(EstadoPresupuesto.ABIERTO);
 		presupuesto.setTotal(pesos(totales(resultado.capitulos()).total()));
@@ -215,6 +216,7 @@ public class ImportacionService {
 				presupuesto.getTotal());
 
 		return new PresupuestoDetalle(presupuesto.getId(), presupuesto.getFecha(), presupuesto.getPlazoDias(),
+				presupuesto.getCacBase(),
 				presupuesto.getEstado(), totales, raices);
 	}
 
