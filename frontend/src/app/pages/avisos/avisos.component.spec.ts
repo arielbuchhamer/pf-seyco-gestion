@@ -75,7 +75,7 @@ describe('AvisosPageComponent', () => {
   }
 
   function titulos(fixture: ComponentFixture<AvisosPageComponent>): string[] {
-    return Array.from(el(fixture).querySelectorAll('app-avisos .aviso strong')).map(
+    return Array.from(el(fixture).querySelectorAll('.tabla-avisos .aviso__titulo')).map(
       (t) => t.textContent?.trim() ?? '',
     );
   }
@@ -101,7 +101,7 @@ describe('AvisosPageComponent', () => {
       'Avance sin certificar',
       'Línea base sin fijar',
     ]);
-    const enlace = el(fixture).querySelector<HTMLAnchorElement>('app-avisos .aviso__obra')!;
+    const enlace = el(fixture).querySelector<HTMLAnchorElement>('.tabla-avisos .obra-link')!;
     expect(enlace.textContent?.trim()).toBe('Obra 2');
     expect(enlace.getAttribute('href')).toBe('/proyectos/2?solapa=costos');
   });
@@ -149,7 +149,7 @@ describe('AvisosPageComponent', () => {
     elegir(fixture, '.filtro-proyecto', '1');
     elegir(fixture, '.filtro-nivel', 'CRITICA');
 
-    expect(el(fixture).querySelector('app-avisos')).toBeNull();
+    expect(el(fixture).querySelector('.tabla-avisos')).toBeNull();
     expect(el(fixture).textContent).toContain('Ningún aviso coincide con los filtros');
     expect(el(fixture).querySelector('.avisos-page__limpiar')).not.toBeNull();
   });

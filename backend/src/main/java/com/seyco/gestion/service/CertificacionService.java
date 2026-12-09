@@ -124,7 +124,8 @@ public class CertificacionService {
 		if (base.isEmpty() || actual.isEmpty()) {
 			String motivo = fechaBase == null ? "El proyecto no tiene base CAC, fecha de presupuesto ni de inicio."
 					: "No se pudo obtener el índice CAC en este momento.";
-			return new ActualizacionCac(false, motivo, null, null, null, null, false, 0, anticipo, nominal, null,
+			LocalDate mesBase = fechaBase == null ? null : fechaBase.mes().withDayOfMonth(1);
+			return new ActualizacionCac(false, motivo, mesBase, null, null, null, false, 0, anticipo, nominal, null,
 					pendientes.stream().map(c -> new CertificacionActualizada(c.getId(), c.getMonto(), null)).toList(),
 					fechaBase == null ? null : fechaBase.origen(), null, List.of());
 		}
@@ -178,12 +179,12 @@ public class CertificacionService {
 	private BaseCac baseCac(Proyecto proyecto) {
 		Optional<Presupuesto> presupuesto = presupuestoRepository.findByProyectoId(proyecto.getId());
 		if (presupuesto.map(Presupuesto::getCacBase).isPresent()) {
-			return new BaseCac(presupuesto.get().getCacBase(), "Base CAC indicada en el presupuesto");
+			return new BaseCac(presupuesto.get().getCacBase(), "Indicada en el Excel del presupuesto");
 		}
 		if (presupuesto.map(Presupuesto::getFecha).isPresent()) {
-			return new BaseCac(presupuesto.get().getFecha(), "Fecha del presupuesto");
+			return new BaseCac(presupuesto.get().getFecha(), "Fecha del presupuesto (el Excel no indica base CAC)");
 		}
-		return proyecto.getFechaInicio() == null ? null : new BaseCac(proyecto.getFechaInicio(), "Inicio de obra");
+		return proyecto.getFechaInicio() == null ? null : new BaseCac(proyecto.getFechaInicio(), "Inicio de obra (sin fecha de presupuesto)");
 	}
 
 	// Peso de cada serie: parte del presupuesto en mano de obra, en materiales y en el resto

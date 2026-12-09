@@ -69,11 +69,14 @@ public class CobranzaService {
 				cac.certificaciones().forEach(a -> actualizados.put(a.certificacionId(), a.montoActualizado()));
 			}
 			LocalDate periodoCac = cac != null && cac.disponible() ? cac.periodoActual() : null;
+			LocalDate cacBase = cac != null ? cac.periodoBase() : null;
+			String origenBase = cac != null ? cac.origenBase() : null;
 			List<FacturaPendiente> pendientes = certificaciones.stream()
 					.filter(c -> c.getEstado() == EstadoCertificacion.PENDIENTE_COBRO)
 					.map(c -> new FacturaPendiente(p.getId(), p.getNombre(), c.getId(), c.getNumero(), c.getTipo(),
 							c.getFechaEmision(), c.getNroFactura(), c.getMonto(),
-							ChronoUnit.DAYS.between(c.getFechaEmision(), hoy), actualizados.get(c.getId()), periodoCac))
+							ChronoUnit.DAYS.between(c.getFechaEmision(), hoy), actualizados.get(c.getId()), periodoCac,
+							cacBase, origenBase))
 					.toList();
 			facturas.addAll(pendientes);
 

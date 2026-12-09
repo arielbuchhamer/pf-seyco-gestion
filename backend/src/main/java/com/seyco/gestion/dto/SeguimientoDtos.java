@@ -106,7 +106,7 @@ public final class SeguimientoDtos {
 			double avanceReal, Double spi, Double cpi, BigDecimal presupuesto, BigDecimal costoReal,
 			BigDecimal valorGanado, BigDecimal costoProyectado, List<ComparacionRubro> rubros,
 			ResumenCertificacion certificacion, List<PuntoCurvaS> curvaS, List<DesvioTarea> desvios,
-			List<Alerta> alertas, List<ComparacionRenglon> renglones, EnDolares enDolares) {
+			List<Alerta> alertas, List<ComparacionRenglon> renglones, EnDolares enDolares, LocalDate cacBase) {
 	}
 
 	// Fila del portafolio.
@@ -161,10 +161,10 @@ public final class SeguimientoDtos {
 			NivelAlerta nivel, String motivo) {
 	}
 
-	// Certificación emitida y todavía no cobrada.
+	// Certificación emitida y todavía no cobrada. cacBase: mes base del CAC con el que se cotizó la obra.
 	public record FacturaPendiente(Long proyectoId, String proyecto, Long certificacionId, Integer numero,
 			TipoCertificacion tipo, LocalDate fechaEmision, String nroFactura, BigDecimal monto, long dias,
-			BigDecimal montoActualizado, LocalDate cacPeriodo) {
+			BigDecimal montoActualizado, LocalDate cacPeriodo, LocalDate cacBase, String origenBase) {
 	}
 
 	// GET /api/cobranzas. porCobrar = todo lo que falta entrar (sin certificar + facturado sin cobrar).

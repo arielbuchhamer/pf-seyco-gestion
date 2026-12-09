@@ -94,6 +94,16 @@
   color: var(--color-text-muted);
 }
 
+/* La fecha y el nivel no se parten; la descripción ocupa el resto. */
+.tabla-avisos__fecha,
+.tabla-avisos td:first-child {
+  white-space: nowrap;
+}
+
+.tabla-avisos .aviso__titulo {
+  color: var(--color-ink);
+}
+
 @media (max-width: 700px) {
   .avisos-page__totales {
     grid-template-columns: 1fr;

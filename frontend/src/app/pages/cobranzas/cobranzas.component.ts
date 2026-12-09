@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { ESTADO_PROYECTO_LABEL } from '../../core/models/proyecto.model';
 import { Cobranzas, NivelAlerta, TIPO_CERTIFICACION_LABEL } from '../../core/models/seguimiento.model';
 import { SeguimientoService } from '../../core/services/seguimiento.service';
-import { fecha, numero, pesos, pesosCorto } from '../../core/utils/formato';
+import { fecha, mesAnio, numero, pesos, pesosCorto } from '../../core/utils/formato';
 import { CabeceraComponent } from '../../shared/cabecera/cabecera.component';
 import { KpiComponent } from '../../shared/kpi/kpi.component';
 import { PaginadorComponent, paginacion } from '../../shared/paginador/paginador.component';
@@ -109,9 +109,12 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
                       <td class="muted">{{ f.nroFactura ?? '—' }}</td>
                       <td class="num">{{ pesos(f.monto) }}</td>
                       <td class="num">
-                        @if (f.montoActualizado != null) {
+                        @if (f.tipo === 'ANTICIPO') {
+                          <span class="muted">{{ pesos(f.monto) }}</span>
+                          <span class="nota-cac nota-cac--gris">Anticipo: precio congelado</span>
+                        } @else if (f.montoActualizado != null) {
                           <span class="monto-cac">{{ pesos(f.montoActualizado) }}</span>
-                          <span class="nota-cac">Actualizado al día de hoy · CAC {{ mes(f.cacPeriodo) }}</span>
+                          <span class="nota-cac" [title]="f.origenBase ?? ''">Hoy · CAC {{ mesAnio(f.cacBase) }} (base) → {{ mesAnio(f.cacPeriodo) }}</span>
                         } @else {
                           <span class="muted">—</span>
                           <span class="nota-cac nota-cac--gris">Índice CAC no disponible</span>
@@ -174,6 +177,7 @@ export class CobranzasComponent {
   }
   protected readonly pesosCorto = pesosCorto;
   protected readonly fecha = fecha;
+  protected readonly mesAnio = mesAnio;
   protected readonly estadoLabel = ESTADO_PROYECTO_LABEL;
   protected readonly tipoLabel = TIPO_CERTIFICACION_LABEL;
   protected readonly prioridad: Record<NivelAlerta, string> = { CRITICA: 'Urgente', ADVERTENCIA: 'Revisar', INFO: 'Al día' };

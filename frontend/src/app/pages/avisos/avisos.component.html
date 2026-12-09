@@ -103,8 +103,41 @@
       </div>
 
       @if (filtrados().length) {
-        <app-avisos [alertas]="paginas.pagina().items" [todas]="filtrados()" [mostrarFecha]="true" />
-        <app-paginador [pagina]="paginas.pagina()" (cambiar)="paginas.actual.set($event)" />
+        <section class="panel tablero__panel">
+          <div class="tablero__cabecera">
+            <div>
+              <h3>Avisos de las obras</h3>
+              <span class="muted chico">Primero los que hay que revisar · cada obra lleva a la solapa donde se resuelve</span>
+            </div>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla-obras tabla-avisos">
+              <thead>
+                <tr><th>Nivel</th><th>Obra</th><th>Aviso</th><th>Desde</th></tr>
+              </thead>
+              <tbody>
+                @for (a of paginas.pagina().items; track $index) {
+                  <tr>
+                    <td><span [class]="'badge ' + claseNivel[a.nivel]">{{ etiquetaNivel(a.nivel) }}</span></td>
+                    <td>
+                      @if (a.proyecto) {
+                        <a class="obra-link" [routerLink]="['/proyectos', a.proyecto.id]" [queryParams]="a.solapa ? { solapa: a.solapa } : null">{{ a.proyecto.nombre }}</a>
+                      }
+                    </td>
+                    <td>
+                      <strong class="aviso__titulo">{{ a.titulo }}</strong>
+                      @if (a.detalle) {
+                        <div class="muted chico">{{ a.detalle }}</div>
+                      }
+                    </td>
+                    <td class="chico tabla-avisos__fecha">{{ a.fecha ? fecha(a.fecha) : '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-paginador [pagina]="paginas.pagina()" (cambiar)="paginas.actual.set($event)" />
+        </section>
       } @else {
         <p class="avisos-page__sin-resultados" role="status">
           Ningún aviso coincide con los filtros elegidos.

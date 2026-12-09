@@ -37,6 +37,11 @@ export function fecha(iso: string | null | undefined): string {
 }
 
 // "13/10" (fechas cortas de la lista de tareas).
+// Mes y año, como "11/2025" (de una fecha yyyy-mm-dd).
+export function mesAnio(iso: string | null | undefined): string {
+  return iso ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
+}
+
 export function fechaCorta(iso: string | null | undefined): string {
   return iso ? fecha(iso).slice(0, 5) : '—';
 }

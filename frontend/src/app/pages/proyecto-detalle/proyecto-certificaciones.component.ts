@@ -13,7 +13,7 @@ import {
   TipoCertificacion,
 } from '../../core/models/seguimiento.model';
 import { SeguimientoService } from '../../core/services/seguimiento.service';
-import { diasEntre, fecha, hoy, numero, pesos } from '../../core/utils/formato';
+import { diasEntre, fecha, hoy, mesAnio, numero, pesos } from '../../core/utils/formato';
 import { extraerMensajeError } from '../../core/utils/http-error';
 import { ConfirmarDialogComponent } from '../../shared/confirmar/confirmar-dialog.component';
 import { PaginadorComponent, paginacion } from '../../shared/paginador/paginador.component';
@@ -34,8 +34,9 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
             <span class="cartel-cac__icono" aria-hidden="true">↻</span>
             <div>
               <strong>Pendientes de cobro actualizados al día de hoy con el índice CAC</strong>
+              <p class="cartel-cac__base">Base del presupuesto: <strong>CAC {{ mesAnio(k.periodoBase) }}</strong> · {{ k.origenBase }}</p>
               <p>
-                Cada rubro se ajusta con su índice, del CAC de {{ mes(k.periodoBase) }} ({{ k.origenBase?.toLowerCase() }}) al de {{ mes(k.periodoActual) }}:
+                Cada rubro se ajusta con su índice, del CAC de {{ mes(k.periodoBase) }} (base) al de {{ mes(k.periodoActual) }} (último publicado):
               </p>
               <ul class="cartel-cac__series">
                 @for (s of k.series; track s.serie) {
@@ -54,21 +55,23 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
         } @else {
           <div class="cartel-cac cartel-cac--aviso" role="note">
             <span class="cartel-cac__icono" aria-hidden="true">!</span>
-            <div><strong>Sin actualización por índice CAC</strong><p>{{ k.motivo }} Los montos pendientes se muestran sin actualizar.</p></div>
+            <div><strong>Sin actualización por índice CAC</strong>
+              @if (k.periodoBase) { <p class="cartel-cac__base">Base del presupuesto: <strong>CAC {{ mesAnio(k.periodoBase) }}</strong> · {{ k.origenBase }}</p> }
+              <p>{{ k.motivo }} Los montos pendientes se muestran sin actualizar.</p></div>
           </div>
         }
       }
       @if (resumen.value(); as r) {
         <div class="kpis">
-          <div class="kpi"><div class="kpi__etiqueta">Monto del contrato</div><div class="kpi__valor">{{ r.montoContrato != null ? pesos(r.montoContrato) : '—' }}</div><div class="kpi__nota">Total del presupuesto, sin IVA</div></div>
-          <div class="kpi"><div class="kpi__etiqueta">Certificado</div><div class="kpi__valor">{{ pesos(r.certificado) }}</div><div class="kpi__nota">{{ numero(r.porcentajeCertificado) }} % del contrato</div></div>
+          <div class="kpi"><div class="kpi__etiqueta">Monto del contrato</div><div class="kpi__valor">{{ r.montoContrato != null ? pesos(r.montoContrato) : '—' }}</div><div class="kpi__nota">Total del presupuesto, sin IVA</div>@if (baseCac(); as b) {<div class="kpi__nota kpi__base">A valores {{ b }}</div>}</div>
+          <div class="kpi"><div class="kpi__etiqueta">Certificado</div><div class="kpi__valor">{{ pesos(r.certificado) }}</div><div class="kpi__nota">{{ numero(r.porcentajeCertificado) }} % del contrato</div>@if (baseCac(); as b) {<div class="kpi__nota kpi__base">A valores {{ b }}</div>}</div>
           <div class="kpi kpi--ok"><div class="kpi__etiqueta">Cobrado</div><div class="kpi__valor">{{ pesos(r.cobrado) }}</div><div class="kpi__nota">{{ numero(r.porcentajeCobrado) }} % del contrato</div></div>
           @if (cac.value()?.pendienteActualizado != null && r.pendienteCobro > 0) {
-            <div class="kpi kpi--riesgo"><div class="kpi__etiqueta">Pendiente de cobro · hoy (CAC)</div><div class="kpi__valor">{{ pesos(cac.value()!.pendienteActualizado) }}</div><div class="kpi__nota">Actualizado por CAC · sin actualizar {{ pesos(r.pendienteCobro) }}</div></div>
+            <div class="kpi kpi--riesgo"><div class="kpi__etiqueta">Pendiente de cobro · hoy (CAC)</div><div class="kpi__valor">{{ pesos(cac.value()!.pendienteActualizado) }}</div><div class="kpi__nota">Actualizado por CAC al {{ mesAnio(cac.value()!.periodoActual) }}</div>@if (baseCac(); as b) {<div class="kpi__nota kpi__base">A valores {{ b }}: {{ pesos(r.pendienteCobro) }}</div>}</div>
           } @else {
-            <div class="kpi" [class.kpi--riesgo]="r.pendienteCobro > 0"><div class="kpi__etiqueta">Pendiente de cobro</div><div class="kpi__valor">{{ pesos(r.pendienteCobro) }}</div><div class="kpi__nota">Certificado y no cobrado</div></div>
+            <div class="kpi" [class.kpi--riesgo]="r.pendienteCobro > 0"><div class="kpi__etiqueta">Pendiente de cobro</div><div class="kpi__valor">{{ pesos(r.pendienteCobro) }}</div><div class="kpi__nota">Certificado y no cobrado</div>@if (baseCac(); as b) {<div class="kpi__nota kpi__base">A valores {{ b }}</div>}</div>
           }
-          <div class="kpi" [class.kpi--riesgo]="r.saldoPorCertificar > 0"><div class="kpi__etiqueta">Saldo por certificar</div><div class="kpi__valor">{{ pesos(r.saldoPorCertificar) }}</div><div class="kpi__nota">{{ r.diasDesdeUltima != null ? 'Última certificación hace ' + r.diasDesdeUltima + ' días' : 'Sin certificaciones' }}</div></div>
+          <div class="kpi" [class.kpi--riesgo]="r.saldoPorCertificar > 0"><div class="kpi__etiqueta">Saldo por certificar</div><div class="kpi__valor">{{ pesos(r.saldoPorCertificar) }}</div><div class="kpi__nota">{{ r.diasDesdeUltima != null ? 'Última certificación hace ' + r.diasDesdeUltima + ' días' : 'Sin certificaciones' }}</div>@if (baseCac(); as b) {<div class="kpi__nota kpi__base">A valores {{ b }}</div>}</div>
         </div>
         <section class="panel">
           <h2 class="panel__titulo">Estado de cobro del contrato</h2>
@@ -106,19 +109,28 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
                   <td>{{ fecha(c.fechaEmision) }}</td>
                   <td class="muted">{{ c.nroFactura ?? '—' }}</td>
                   <td class="num">{{ c.porcentaje != null ? numero(c.porcentaje) + ' %' : '—' }}</td>
-                  <td class="num">{{ pesos(c.monto) }}</td>
+                  <td class="num">
+                    <span>{{ pesos(c.monto) }}</span>
+                    @if (baseCac(); as b) { <span class="nota-cac nota-cac--gris">{{ b }}</span> }
+                  </td>
                   <td class="num">
                     @if (c.estado === 'COBRADA') {
-                      @if (c.montoCobrado != null && c.cacPeriodo) {
+                      @if (c.tipo === 'ANTICIPO') {
+                        <span class="muted">{{ pesos(c.montoCobrado ?? c.monto) }}</span>
+                        <span class="nota-cac nota-cac--gris">Anticipo: precio congelado</span>
+                      } @else if (c.montoCobrado != null && c.cacPeriodo) {
                         <span class="monto-cac">{{ pesos(c.montoCobrado) }}</span>
-                        <span class="nota-cac">Cobrado con CAC de {{ mes(c.cacPeriodo) }}</span>
+                        <span class="nota-cac">Cobrado · CAC {{ mesAnio(cac.value()?.periodoBase) }} → {{ mesAnio(c.cacPeriodo) }}</span>
                       } @else {
                         <span class="muted">{{ pesos(c.montoCobrado ?? c.monto) }}</span>
                         <span class="nota-cac nota-cac--gris">Cobrado sin actualizar</span>
                       }
+                    } @else if (c.tipo === 'ANTICIPO') {
+                      <span class="muted">{{ pesos(c.monto) }}</span>
+                      <span class="nota-cac nota-cac--gris">Anticipo: precio congelado</span>
                     } @else if (actualizada(c.id); as a) {
                       <span class="monto-cac">{{ pesos(a) }}</span>
-                      <span class="nota-cac">Actualizado al día de hoy · CAC {{ mes(cac.value()?.periodoActual) }}</span>
+                      <span class="nota-cac">Hoy · CAC {{ mesAnio(cac.value()?.periodoBase) }} → {{ mesAnio(cac.value()?.periodoActual) }}</span>
                     } @else {
                       <span class="muted">—</span>
                       <span class="nota-cac nota-cac--gris">Índice CAC no disponible</span>
@@ -224,6 +236,8 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
       border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-surface));
       background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)); color: var(--color-text); font-size: var(--texto-cuerpo); }
     .cartel-cac p { margin: 0.2rem 0 0; }
+    .cartel-cac__base { font-size: 0.95em; }
+    .kpi__base { margin-top: 0.1rem; }
     .cartel-cac__series { margin: 0.25rem 0 0; padding-left: 1.1rem; }
     .cartel-cac strong { color: var(--color-ink); }
     .cartel-cac__icono { display: inline-grid; place-items: center; flex: none; width: 1.8rem; height: 1.8rem; border-radius: 999px;
@@ -265,6 +279,11 @@ export class ProyectoCertificacionesComponent {
   private readonly actualizadas = computed(
     () => new Map((this.cac.value()?.certificaciones ?? []).map((c) => [c.certificacionId, c.montoActualizado])),
   );
+  // "Base CAC 11/2025": a qué valores están los montos del presupuesto (sin actualizar).
+  protected readonly baseCac = computed(() => {
+    const base = this.cac.value()?.periodoBase;
+    return base ? 'Base CAC ' + mesAnio(base) : null;
+  });
   protected readonly anticipo = computed(() => this.cac.value()?.anticipoPorcentaje ?? 0);
 
   actualizada(id: number): number | null {
@@ -299,6 +318,7 @@ export class ProyectoCertificacionesComponent {
   protected readonly pesos = pesos;
   protected readonly numero = numero;
   protected readonly fecha = fecha;
+  protected readonly mesAnio = mesAnio;
   protected readonly tipoLabel = TIPO_CERTIFICACION_LABEL;
   protected readonly estadoLabel = ESTADO_CERTIFICACION_LABEL;
   protected readonly tipos = Object.keys(TIPO_CERTIFICACION_LABEL) as TipoCertificacion[];

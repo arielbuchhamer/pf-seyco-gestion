@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { Indicadores, RUBRO_COLOR, RUBRO_LABEL } from '../../core/models/seguimiento.model';
-import { fechaCorta, numero, pesosCorto } from '../../core/utils/formato';
+import { fechaCorta, mesAnio, numero, pesosCorto } from '../../core/utils/formato';
 import { semaforoDesvio } from '../../core/utils/seguimiento';
 import { AvisosComponent } from '../alertas/avisos.component';
 import { CurvaSComponent } from '../graficos/curva-s.component';
@@ -51,7 +51,7 @@ import { KpiComponent, TonoKpi } from '../kpi/kpi.component';
 
         <section class="panel tablero__panel">
           <div class="tablero__cabecera">
-            <div><h3>Gastado vs. previsto</h3><span class="muted chico">Cuánto de lo presupuestado ya se usó en cada rubro</span></div>
+            <div><h3>Gastado vs. previsto</h3><span class="muted chico">Cuánto de lo presupuestado ya se usó en cada rubro@if (indicadores().cacBase; as b) { · previsto a valores Base CAC {{ mesAnio(b) }} }</span></div>
           </div>
           <ul class="consumo">
             @for (r of rubros(); track r.etiqueta) {
@@ -89,6 +89,7 @@ import { KpiComponent, TonoKpi } from '../kpi/kpi.component';
 })
 export class TableroProyectoComponent {
   readonly indicadores = input.required<Indicadores>();
+  protected readonly mesAnio = mesAnio;
 
   protected readonly pesosCorto = pesosCorto;
 

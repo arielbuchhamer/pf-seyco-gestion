@@ -102,7 +102,7 @@ class CertificacionCacTest {
 		ActualizacionCac cac = servicio.actualizacionCac(1L);
 
 		assertTrue(cac.disponible());
-		assertEquals("Base CAC indicada en el presupuesto", cac.origenBase());
+		assertEquals("Indicada en el Excel del presupuesto", cac.origenBase());
 		assertEquals(BASE, cac.periodoBase());
 		assertEquals(0, new BigDecimal("1.10").compareTo(cac.factor()), "sólo mano de obra: su serie, no la general");
 		assertEquals(new BigDecimal("20.00"), cac.certificaciones().get(0).montoActualizado());
@@ -121,7 +121,7 @@ class CertificacionCacTest {
 		ActualizacionCac cac = servicio.actualizacionCac(1L);
 
 		assertTrue(cac.disponible());
-		assertEquals("Fecha del presupuesto", cac.origenBase());
+		assertEquals("Fecha del presupuesto (el Excel no indica base CAC)", cac.origenBase());
 		assertEquals(LocalDate.of(2026, 1, 1), cac.periodoBase());
 	}
 

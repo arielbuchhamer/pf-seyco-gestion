@@ -6,7 +6,7 @@ import { PuedeDirective } from '../../core/directives/puede.directive';
 import { NodoPresupuesto, TotalesRubro } from '../../core/models/presupuesto.model';
 import { CostoReal, CostoRealInput, RUBROS, RUBRO_COLOR, RUBRO_LABEL, Rubro } from '../../core/models/seguimiento.model';
 import { SeguimientoService } from '../../core/services/seguimiento.service';
-import { fecha, hoy, numero, pesos } from '../../core/utils/formato';
+import { fecha, hoy, mesAnio, numero, pesos } from '../../core/utils/formato';
 import { extraerMensajeError } from '../../core/utils/http-error';
 import { ConfirmarDialogComponent } from '../../shared/confirmar/confirmar-dialog.component';
 import { PaginadorComponent, paginacion } from '../../shared/paginador/paginador.component';
@@ -38,6 +38,7 @@ const CAMPO_RUBRO: Record<Rubro, keyof TotalesRubro> = {
             <div class="kpi__valor">{{ pesos(r.real) }}</div>
             <div class="barra"><div [style.width.%]="r.porcentaje > 100 ? 100 : r.porcentaje" [class.excedida]="r.excedido"></div></div>
             <div class="kpi__nota">{{ numero(r.porcentaje) }} % de {{ pesos(r.cotizado) }} cotizados</div>
+            @if (baseCac(); as b) { <div class="kpi__nota">Cotizado a valores Base CAC {{ mesAnio(b) }}</div> }
           </div>
         }
       </div>
@@ -46,7 +47,7 @@ const CAMPO_RUBRO: Record<Rubro, keyof TotalesRubro> = {
         <div class="panel__cabecera">
           <div>
             <h2 class="panel__titulo">Gastos de la obra</h2>
-            <div class="panel__subtitulo">{{ visibles().length }} registros · {{ pesos(totalVisible()) }}</div>
+            <div class="panel__subtitulo">{{ visibles().length }} registros · {{ pesos(totalVisible()) }}@if (baseCac()) { · en pesos de la fecha de cada gasto (lo cotizado está a valores Base CAC {{ mesAnio(baseCac()) }}) }</div>
           </div>
           <div class="acciones">
             <select class="filtro" [value]="filtro()" (change)="filtro.set($any($event.target).value)" aria-label="Filtrar por rubro">
@@ -111,7 +112,7 @@ const CAMPO_RUBRO: Record<Rubro, keyof TotalesRubro> = {
                 @for (o of opcionesRenglon(); track o.id) { <option [ngValue]="o.id">{{ o.etiqueta }}</option> }
               </select>
               @if (cotizadoRenglon(); as c) {
-                <small class="field__hint">Cotizado en este renglón para {{ rubroLabel[c.rubro].toLowerCase() }}: <strong>{{ pesos(c.monto) }}</strong></small>
+                <small class="field__hint">Cotizado en este renglón para {{ rubroLabel[c.rubro].toLowerCase() }}: <strong>{{ pesos(c.monto) }}</strong>@if (baseCac(); as b) { (a valores Base CAC {{ mesAnio(b) }}) }</small>
               } @else {
                 <small class="field__hint">Elegilo para comparar el gasto contra lo cotizado en ese renglón (ej.: hora de grúa).</small>
               }
@@ -152,6 +153,8 @@ export class ProyectoCostosComponent {
   readonly proyectoId = input.required<number>();
   // Totales del presupuesto importado (null en proyectos sin presupuesto).
   readonly cotizado = input<TotalesRubro | null>(null);
+  // Mes base del CAC al que están los montos cotizados ("2025-11-01"); null sin presupuesto.
+  readonly baseCac = input<string | null>(null);
   // Árbol del presupuesto: sus renglones se pueden asignar a cada gasto.
   readonly items = input<NodoPresupuesto[]>([]);
 
@@ -176,6 +179,7 @@ export class ProyectoCostosComponent {
   protected readonly rubroLabel = RUBRO_LABEL;
   protected readonly rubroColor = RUBRO_COLOR;
   protected readonly pesos = pesos;
+  protected readonly mesAnio = mesAnio;
   protected readonly numero = numero;
   protected readonly fecha = fecha;
 

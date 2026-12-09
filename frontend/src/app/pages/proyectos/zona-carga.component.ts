@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { Previsualizacion } from '../../core/models/presupuesto.model';
-import { fecha, pesosCorto } from '../../core/utils/formato';
+import { fecha, mesAnio, pesosCorto } from '../../core/utils/formato';
 
 // Card "Importar proyecto" (columna angosta de la pantalla Proyectos): zona chica para arrastrar
 // o elegir el Excel. Apenas se elige, la pantalla lo lee y acá se muestran los datos detectados
@@ -25,6 +25,7 @@ export class ZonaCargaComponent {
 
   protected readonly arrastrando = signal(false);
   protected readonly fecha = fecha;
+  protected readonly mesAnio = mesAnio;
   protected readonly pesosCorto = pesosCorto;
 
   protected readonly avisos = computed(() => {

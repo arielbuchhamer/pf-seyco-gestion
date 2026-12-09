@@ -167,6 +167,8 @@ export interface Indicadores {
   renglones: ComparacionRenglon[];
   // null en el portafolio (se calcula sólo en el detalle de la obra).
   enDolares: EnDolares | null;
+  // Mes base del CAC al que están los montos del presupuesto (null sin presupuesto).
+  cacBase?: string | null;
 }
 
 export interface CostoReal {
@@ -309,6 +311,9 @@ export interface FacturaPendiente {
   // El monto llevado a hoy con el índice CAC (null si no hay índice) y el mes del índice usado.
   montoActualizado?: number | null;
   cacPeriodo?: string | null;
+  // Mes base del CAC con el que se cotizó la obra y de dónde salió.
+  cacBase?: string | null;
+  origenBase?: string | null;
 }
 
 export interface Cobranzas {

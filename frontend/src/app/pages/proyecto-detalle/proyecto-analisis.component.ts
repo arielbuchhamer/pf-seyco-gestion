@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { ComparacionRubro, Indicadores, RUBRO_COLOR, RUBRO_LABEL } from '../../core/models/seguimiento.model';
-import { dolares, fecha, numero, pesos, pesosCorto } from '../../core/utils/formato';
+import { dolares, fecha, mesAnio, numero, pesos, pesosCorto } from '../../core/utils/formato';
 import { PaginadorComponent, paginacion } from '../../shared/paginador/paginador.component';
 
 // Debajo del tablero de la solapa Indicadores:
@@ -17,7 +17,7 @@ import { PaginadorComponent, paginacion } from '../../shared/paginador/paginador
     <div class="tablero__fila tablero__fila--mitades analisis">
       <section class="panel tablero__panel">
         <div class="tablero__cabecera">
-          <div><h3>Cotizado vs. real por renglón</h3><span class="muted chico">Gastos cargados indicando su renglón del presupuesto</span></div>
+          <div><h3>Cotizado vs. real por renglón</h3><span class="muted chico">Gastos cargados indicando su renglón del presupuesto@if (i.cacBase) { · cotizado a valores Base CAC {{ mesAnio(i.cacBase) }}, gastos en pesos de su fecha }</span></div>
         </div>
         @if (i.renglones.length) {
           <div class="tabla-scroll">
@@ -100,6 +100,7 @@ export class ProyectoAnalisisComponent {
   protected readonly rubroLabel = RUBRO_LABEL;
   protected readonly rubroColor = RUBRO_COLOR;
   protected readonly pesos = pesos;
+  protected readonly mesAnio = mesAnio;
   protected readonly pesosCorto = pesosCorto;
   protected readonly dolares = dolares;
   protected readonly fecha = fecha;

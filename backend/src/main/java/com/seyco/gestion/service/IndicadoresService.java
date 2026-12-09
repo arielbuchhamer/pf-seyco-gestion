@@ -138,7 +138,16 @@ public class IndicadoresService {
 
 		return new Indicadores(id, proyecto.getNombre(), lineaBase, plazo, redondear(avancePlan * 100),
 				redondear(avanceReal * 100), spi, cpi, total, costoReal, valorGanado, costoProyectado, rubros,
-				certificacion, curva, desvios, alertas, renglones, enDolares);
+				certificacion, curva, desvios, alertas, renglones, enDolares, cacBase(presupuesto));
+	}
+
+	// Mes base del CAC al que están los montos del presupuesto: el del Excel o el de la fecha de cotización.
+	private static LocalDate cacBase(Presupuesto presupuesto) {
+		if (presupuesto == null) {
+			return null;
+		}
+		LocalDate base = presupuesto.getCacBase() != null ? presupuesto.getCacBase() : presupuesto.getFecha();
+		return base == null ? null : base.withDayOfMonth(1);
 	}
 
 	// Gastos asignados a un renglón del presupuesto, por renglón y rubro, contra lo cotizado en
