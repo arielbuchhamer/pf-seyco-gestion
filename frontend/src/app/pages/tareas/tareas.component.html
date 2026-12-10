@@ -97,18 +97,6 @@
             Fijar línea base
           </button>
         }
-        @if (lineaBase() && !algunaEmpezada()) {
-          <button
-            type="button"
-            class="btn-chico btn-base"
-            *puede="'proyectos:editar'"
-            [disabled]="borradores().size > 0"
-            [title]="borradores().size ? 'Guardá o descartá los cambios antes de deshacer la línea base' : 'Ninguna tarea empezó: se puede volver a planificación'"
-            (click)="confirmandoDeshacer.set(true)"
-          >
-            Deshacer línea base
-          </button>
-        }
       </div>
 
       <div class="scroll">
@@ -219,21 +207,6 @@
         <div class="dialog__actions">
           <button type="button" class="btn btn--ghost" (click)="confirmandoLineaBase.set(false)">Cancelar</button>
           <button type="button" class="btn btn--primary" [disabled]="fijandoLineaBase()" (click)="fijarLineaBase()">{{ fijandoLineaBase() ? 'Fijando…' : 'Fijar línea base' }}</button>
-        </div>
-      </div>
-    }
-
-    @if (confirmandoDeshacer()) {
-      <button type="button" class="backdrop" aria-label="Cerrar" (click)="confirmandoDeshacer.set(false)"></button>
-      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="deshacer-titulo">
-        <h2 id="deshacer-titulo">Deshacer línea base</h2>
-        <p class="mensaje">
-          El proyecto vuelve a planificación: se pueden cambiar todas las fechas plan y se borra el historial de cambios del plan.
-          Se puede porque ninguna tarea tiene avance cargado. ¿Deshacer la línea base de <strong>{{ proyecto.nombre }}</strong>?
-        </p>
-        <div class="dialog__actions">
-          <button type="button" class="btn btn--ghost" (click)="confirmandoDeshacer.set(false)">Cancelar</button>
-          <button type="button" class="btn btn--primary" [disabled]="fijandoLineaBase()" (click)="deshacerLineaBase()">{{ fijandoLineaBase() ? 'Deshaciendo…' : 'Deshacer línea base' }}</button>
         </div>
       </div>
     }

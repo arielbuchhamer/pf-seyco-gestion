@@ -22,8 +22,7 @@ import com.seyco.gestion.repository.TareaRepository;
 // - Con la línea base fijada, el plan de las tareas que todavía no empezaron se puede seguir
 //   ajustando desde la grilla; cada cambio queda en el historial (CambioPlanTarea, lo registra
 //   TareaService). Las que ya empezaron conservan su plan.
-// - Se puede deshacer mientras ninguna tarea empezó (deshacer). Después, un error se corrige
-//   ajustando el plan de lo que no empezó, y queda en el historial.
+// - No se deshace: un error al fijarla se corrige ajustando el plan, y queda en el historial.
 @Service
 public class LineaBaseService {
 
@@ -64,27 +63,6 @@ public class LineaBaseService {
 					: "Falta cargar el inicio y fin plan de " + sinFechas + " tareas.");
 		}
 		proyecto.setLineaBaseFecha(LocalDateTime.now());
-		Proyecto guardado = proyectoRepository.save(proyecto);
-		proyectoService.recalcularEstado(proyectoId);
-		return guardado;
-	}
-
-	// Deshacer: vuelve el proyecto a planificación, por si la línea base se fijó por error. Sólo
-	// mientras ninguna tarea empezó: con avance cargado ya hay un seguimiento medido contra este
-	// plan. Los cambios de plan registrados se borran, porque eran ajustes sobre la línea base.
-	@Transactional
-	public Proyecto deshacer(Long proyectoId) {
-		Proyecto proyecto = proyectoService.buscarPorId(proyectoId);
-		if (proyecto.getLineaBaseFecha() == null) {
-			throw ServiceException.conflicto("La línea base del proyecto no está fijada.");
-		}
-		long empezadas = tareaRepository.findByProyectoId(proyectoId).stream().filter(LineaBaseService::empezada).count();
-		if (empezadas > 0) {
-			throw ServiceException.conflicto("No se puede deshacer: " + (empezadas == 1 ? "1 tarea ya tiene" : empezadas
-					+ " tareas ya tienen") + " avance cargado. Para corregir el plan, ajustá las tareas que no empezaron.");
-		}
-		cambioPlanTareaRepository.deleteAll(cambioPlanTareaRepository.findByProyectoIdOrderByFechaHoraDescIdDesc(proyectoId));
-		proyecto.setLineaBaseFecha(null);
 		Proyecto guardado = proyectoRepository.save(proyecto);
 		proyectoService.recalcularEstado(proyectoId);
 		return guardado;

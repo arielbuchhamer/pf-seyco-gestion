@@ -37,11 +37,6 @@ export class ProyectoService {
     return this.http.post<Proyecto>(`${this.baseUrl}/${id}/linea-base`, null);
   }
 
-  // Sólo mientras ninguna tarea tiene avance: el proyecto vuelve a planificación.
-  deshacerLineaBase(id: number): Observable<Proyecto> {
-    return this.http.delete<Proyecto>(`${this.baseUrl}/${id}/linea-base`);
-  }
-
   // Seguimiento: conteo de tareas por estado + % de avance.
   progreso(id: number): Observable<Progreso> {
     return this.http.get<Progreso>(`${this.baseUrl}/${id}/progreso`);

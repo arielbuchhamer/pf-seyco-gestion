@@ -62,13 +62,6 @@ public class ProyectoController {
 		return lineaBaseService.fijar(id);
 	}
 
-	// Deshacer la línea base (sólo si ninguna tarea empezó): el proyecto vuelve a planificación.
-	@DeleteMapping("/{id}/linea-base")
-	@PreAuthorize("hasAuthority('proyectos:editar')")
-	public Proyecto deshacerLineaBase(@PathVariable Long id) {
-		return lineaBaseService.deshacer(id);
-	}
-
 	// Historial del plan: cambios de fechas plan hechos con la línea base fijada.
 	@GetMapping("/{id}/cambios-plan")
 	@PreAuthorize("hasAuthority('proyectos:leer')")
