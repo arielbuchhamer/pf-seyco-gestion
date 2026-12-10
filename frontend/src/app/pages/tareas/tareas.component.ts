@@ -205,11 +205,6 @@ export class TareasComponent {
     return porSituacion;
   });
 
-  // Alguna tarea con avance cargado (guardado): con eso la línea base ya no se puede deshacer.
-  protected readonly algunaEmpezada = computed(() =>
-    this.tareasResource.value().some((t) => !!(t.fechaInicioReal || t.fechaFinReal || t.avance != null)),
-  );
-
   // La más tardía de dos fechas ISO (para el mínimo del fin plan: hoy o el inicio, la que sea mayor).
   protected mayorFecha(a: string | null, b: string | null): string | null {
     return mayor(a, b);
@@ -278,27 +273,6 @@ export class TareasComponent {
         this.fijandoLineaBase.set(false);
         this.confirmandoLineaBase.set(false);
         this.snackbar.mostrar(extraerMensajeError(err, 'No se pudo fijar la línea base.'), 'error');
-      },
-    });
-  }
-
-  protected readonly confirmandoDeshacer = signal(false);
-
-  deshacerLineaBase(): void {
-    const id = this.proyectoId();
-    if (!id) return;
-    this.fijandoLineaBase.set(true);
-    this.proyectoService.deshacerLineaBase(id).subscribe({
-      next: () => {
-        this.fijandoLineaBase.set(false);
-        this.confirmandoDeshacer.set(false);
-        this.snackbar.mostrar('Línea base deshecha: el proyecto volvió a planificación.');
-        this.recargarLineaBase();
-      },
-      error: (err) => {
-        this.fijandoLineaBase.set(false);
-        this.confirmandoDeshacer.set(false);
-        this.snackbar.mostrar(extraerMensajeError(err, 'No se pudo deshacer la línea base.'), 'error');
       },
     });
   }
