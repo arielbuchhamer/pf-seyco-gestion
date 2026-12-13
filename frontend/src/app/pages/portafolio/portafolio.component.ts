@@ -62,8 +62,9 @@ export class PortafolioComponent {
   private readonly seguimiento = inject(SeguimientoService);
   private readonly snackbar = inject(SnackbarService);
   protected readonly descargando = signal(false);
+  protected readonly descargandoPdf = signal(false);
 
-  // Mismos filtros para la pantalla y para la descarga en Excel.
+  // Mismos filtros para la pantalla y para las descargas en Excel y PDF.
   private readonly params = computed(() => {
     const params: Record<string, string | string[]> = {};
     if (this.anio()) params['anio'] = this.anio();
@@ -92,6 +93,17 @@ export class PortafolioComponent {
       error: () => {
         this.descargando.set(false);
         this.snackbar.mostrar('No se pudo descargar el Excel.', 'error');
+      },
+    });
+  }
+
+  descargarPdf(): void {
+    this.descargandoPdf.set(true);
+    this.seguimiento.descargarPortafolioPdf(this.params()).subscribe({
+      next: () => this.descargandoPdf.set(false),
+      error: () => {
+        this.descargandoPdf.set(false);
+        this.snackbar.mostrar('No se pudo descargar el PDF.', 'error');
       },
     });
   }

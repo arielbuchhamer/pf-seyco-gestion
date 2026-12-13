@@ -38,6 +38,7 @@ import com.seyco.gestion.service.CertificacionService;
 import com.seyco.gestion.service.CobranzaService;
 import com.seyco.gestion.service.CostoRealService;
 import com.seyco.gestion.service.ExportacionExcelService;
+import com.seyco.gestion.service.ExportacionPdfService;
 import com.seyco.gestion.service.IndicadoresService;
 import com.seyco.gestion.service.PortafolioService;
 import com.seyco.gestion.service.PortafolioService.Filtros;
@@ -56,17 +57,19 @@ public class SeguimientoController {
 	private final CertificacionService certificacionService;
 	private final CobranzaService cobranzaService;
 	private final ExportacionExcelService excel;
+	private final ExportacionPdfService pdf;
 	private final ProyectoService proyectoService;
 
 	public SeguimientoController(PortafolioService portafolioService, IndicadoresService indicadoresService,
 			CostoRealService costoRealService, CertificacionService certificacionService, CobranzaService cobranzaService,
-			ExportacionExcelService excel, ProyectoService proyectoService) {
+			ExportacionExcelService excel, ExportacionPdfService pdf, ProyectoService proyectoService) {
 		this.portafolioService = portafolioService;
 		this.indicadoresService = indicadoresService;
 		this.costoRealService = costoRealService;
 		this.certificacionService = certificacionService;
 		this.cobranzaService = cobranzaService;
 		this.excel = excel;
+		this.pdf = pdf;
 		this.proyectoService = proyectoService;
 	}
 
@@ -97,6 +100,20 @@ public class SeguimientoController {
 				"Portafolio " + LocalDate.now() + ".xlsx");
 	}
 
+	// Mismo portafolio (con los mismos filtros) en PDF.
+	@GetMapping("/portafolio/pdf")
+	@PreAuthorize("hasAuthority('proyectos:leer')")
+	public ResponseEntity<byte[]> portafolioPdf(@RequestParam(required = false) List<TipoCliente> tipoCliente,
+			@RequestParam(required = false) List<TipoObra> tipoObra, @RequestParam(required = false) Integer anio,
+			@RequestParam(required = false) List<EstadoProyecto> estado, @RequestParam(required = false) BigDecimal montoMin,
+			@RequestParam(required = false) BigDecimal montoMax,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+		Filtros filtros = new Filtros(tipoCliente, tipoObra, anio, estado, montoMin, montoMax, desde, hasta);
+		return descarga(pdf.portafolio(portafolioService.portafolio(filtros), filtros), "Portafolio " + pdf.fechaArchivo() + ".pdf",
+				ExportacionPdfService.PDF);
+	}
+
 	// ── Cobranzas (todas las obras) ──
 
 	@GetMapping("/cobranzas")
@@ -111,11 +128,22 @@ public class SeguimientoController {
 		return descarga(excel.cobranzas(cobranzaService.cobranzas()), "Cobranzas " + LocalDate.now() + ".xlsx");
 	}
 
+	@GetMapping("/cobranzas/pdf")
+	@PreAuthorize("hasAuthority('proyectos:leer')")
+	public ResponseEntity<byte[]> cobranzasPdf() {
+		return descarga(pdf.cobranzas(cobranzaService.cobranzas()), "Cobranzas " + pdf.fechaArchivo() + ".pdf",
+				ExportacionPdfService.PDF);
+	}
+
 	private static ResponseEntity<byte[]> descarga(byte[] contenido, String nombre) {
+		return descarga(contenido, nombre, ExportacionExcelService.XLSX);
+	}
+
+	private static ResponseEntity<byte[]> descarga(byte[] contenido, String nombre, String tipo) {
 		return ResponseEntity.ok()
 				.header(HttpHeaders.CONTENT_DISPOSITION,
 						ContentDisposition.attachment().filename(nombre, StandardCharsets.UTF_8).build().toString())
-				.contentType(MediaType.parseMediaType(ExportacionExcelService.XLSX))
+				.contentType(MediaType.parseMediaType(tipo))
 				.body(contenido);
 	}
 
@@ -180,6 +208,15 @@ public class SeguimientoController {
 		byte[] contenido = excel.certificaciones(proyecto, certificacionService.listar(proyectoId),
 				certificacionService.resumen(proyectoId));
 		return descarga(contenido, "Certificaciones " + proyecto.getNombre() + ".xlsx");
+	}
+
+	@GetMapping("/proyectos/{proyectoId}/certificaciones/pdf")
+	@PreAuthorize("hasAuthority('proyectos:leer')")
+	public ResponseEntity<byte[]> certificacionesPdf(@PathVariable Long proyectoId) {
+		Proyecto proyecto = proyectoService.buscarPorId(proyectoId);
+		byte[] contenido = pdf.certificaciones(proyecto, certificacionService.listar(proyectoId),
+				certificacionService.resumen(proyectoId));
+		return descarga(contenido, "Certificaciones " + proyecto.getNombre() + ".pdf", ExportacionPdfService.PDF);
 	}
 
 	@PostMapping("/proyectos/{proyectoId}/certificaciones")

@@ -65,6 +65,13 @@
 			<version>5.4.1</version>
 		</dependency>
 
+		<!-- Descarga de informes en PDF (Portafolio, Cobranzas y Certificaciones) -->
+		<dependency>
+			<groupId>com.github.librepdf</groupId>
+			<artifactId>openpdf</artifactId>
+			<version>3.0.8</version>
+		</dependency>
+
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>

@@ -57,7 +57,7 @@ public class ExportacionExcelService {
 
 	public static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-	private static final Map<Enum<?>, String> ETIQUETAS = Map.ofEntries(
+	static final Map<Enum<?>, String> ETIQUETAS = Map.ofEntries(
 			Map.entry(TipoCliente.EPE, "EPE"), Map.entry(TipoCliente.VIALIDAD, "Vialidad"),
 			Map.entry(TipoCliente.PRIVADO, "Privado"), Map.entry(TipoCliente.INDUSTRIA, "Industria"),
 			Map.entry(TipoObra.ZANJEO, "Zanjeo"), Map.entry(TipoObra.ILUMINACION, "Iluminación"),
@@ -71,13 +71,13 @@ public class ExportacionExcelService {
 			Map.entry(Rubro.TERCEROS, "Provisión de terceros"), Map.entry(NivelAlerta.CRITICA, "Urgente"),
 			Map.entry(NivelAlerta.ADVERTENCIA, "Revisar"), Map.entry(NivelAlerta.INFO, "Al día"));
 
-	private static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-	private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-	private static final Locale AR = Locale.of("es", "AR");
-	private static final String SIN_DATOS = "Sin datos para mostrar";
+	static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+	static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+	static final Locale AR = Locale.of("es", "AR");
+	static final String SIN_DATOS = "Sin datos para mostrar";
 
 	// La JVM corre en UTC a propósito; la hora que se muestra en las planillas es la de Argentina.
-	private static final ZoneId ZONA = ZoneId.of("America/Argentina/Buenos_Aires");
+	static final ZoneId ZONA = ZoneId.of("America/Argentina/Buenos_Aires");
 
 	static final float ALTO_FILA = 20;
 	static final float ALTO_MAX = 160;
@@ -139,7 +139,8 @@ public class ExportacionExcelService {
 		return libro(wb -> {
 			Hoja obras = new Hoja(wb, "Obras", "Cobranzas", "Lo que falta certificar y cobrar, por obra", null);
 			obras.encabezado("Prioridad", "Motivo", "Obra", "Cliente", "Estado", "Avance", "Contrato", "Certificado",
-					"Cobrado", "Facturado sin cobrar", "Sin certificar", "Falta cobrar", "Última certificación");
+					"Cobrado", EtiquetasResumenCobranzas.FACTURADO_SIN_COBRAR, EtiquetasResumenCobranzas.SIN_CERTIFICAR,
+					"Falta cobrar", "Última certificación");
 			for (ObraCobranza o : cobranzas.obras()) {
 				ResumenCertificacion c = o.certificacion();
 				obras.fila(o.nivel(), o.motivo(), o.nombre(), o.cliente(), o.estado(), new Pct(o.avanceReal()), c.montoContrato(),
@@ -172,11 +173,11 @@ public class ExportacionExcelService {
 			}
 			hoja.total("Total certificado", 4);
 			hoja.vacia();
-			hoja.dato("Monto del contrato", resumen.montoContrato(), 4);
-			hoja.dato("Cobrado", resumen.cobrado(), 4);
-			hoja.dato("Facturado sin cobrar", resumen.pendienteCobro(), 4);
-			hoja.dato("Sin certificar", resumen.saldoPorCertificar(), 4);
-			hoja.dato("Falta cobrar", resumen.saldoPorCobrar(), 4);
+			hoja.dato(EtiquetasResumenCertificaciones.MONTO_CONTRATO, resumen.montoContrato(), 4);
+			hoja.dato(EtiquetasResumenCertificaciones.COBRADO, resumen.cobrado(), 4);
+			hoja.dato(EtiquetasResumenCertificaciones.PENDIENTE_COBRO, resumen.pendienteCobro(), 4);
+			hoja.dato(EtiquetasResumenCertificaciones.SALDO_POR_CERTIFICAR, resumen.saldoPorCertificar(), 4);
+			hoja.dato(EtiquetasResumenCertificaciones.FALTA_COBRAR, resumen.saldoPorCobrar(), 4);
 			hoja.cerrar();
 		});
 	}
@@ -202,15 +203,15 @@ public class ExportacionExcelService {
 		return "Generado el " + ZonedDateTime.now(reloj.withZone(ZONA)).format(FECHA_HORA);
 	}
 
-	private static String etiqueta(Enum<?> valor) {
+	static String etiqueta(Enum<?> valor) {
 		return ETIQUETAS.getOrDefault(valor, valor.name());
 	}
 
-	private static String pesos(BigDecimal monto) {
+	static String pesos(BigDecimal monto) {
 		return String.format(AR, "$ %,.2f", monto);
 	}
 
-	private static String descripcion(Filtros f) {
+	static String descripcion(Filtros f) {
 		List<String> partes = new ArrayList<>();
 		if (f != null) {
 			agregar(partes, "Tipo de cliente", f.tiposCliente());
@@ -258,7 +259,7 @@ public class ExportacionExcelService {
 	}
 
 	// Relleno suave + texto oscuro del mismo tono: el estado nunca depende solo del color.
-	private enum Tono {
+	enum Tono {
 		NINGUNO(null, null), OK("dff3e7", "14673a"), ATENCION("fbebd3", "8a5209"), PELIGRO("fbe0de", "a12d26"),
 		INFO("dcebf8", "0b4880"), NEUTRO("eceef3", "4b5563");
 
@@ -271,7 +272,7 @@ public class ExportacionExcelService {
 		}
 	}
 
-	private static Tono tono(Enum<?> valor) {
+	static Tono tono(Enum<?> valor) {
 		return switch (valor) {
 			case NivelAlerta n when n == NivelAlerta.CRITICA -> Tono.PELIGRO;
 			case NivelAlerta n when n == NivelAlerta.ADVERTENCIA -> Tono.ATENCION;

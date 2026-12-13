@@ -95,6 +95,7 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
           </div>
           <div class="barra-acciones">
             <button type="button" class="btn-chico" [disabled]="descargando()" (click)="descargarExcel()">{{ descargando() ? 'Descargando…' : 'Descargar Excel' }}</button>
+            <button type="button" class="btn-chico" [disabled]="descargandoPdf()" (click)="descargarPdf()">{{ descargandoPdf() ? 'Descargando…' : 'PDF' }}</button>
             <button type="button" class="btn btn--primary boton" *puede="'proyectos:editar'" (click)="abrir(null)">Nueva certificación</button>
           </div>
         </div>
@@ -255,10 +256,11 @@ export class ProyectoCertificacionesComponent {
   private readonly fb = inject(FormBuilder);
 
   readonly proyectoId = input.required<number>();
-  // Para el nombre del archivo de Excel.
+  // Para el nombre del archivo de Excel y de PDF.
   readonly nombreProyecto = input('');
 
   protected readonly descargando = signal(false);
+  protected readonly descargandoPdf = signal(false);
 
   descargarExcel(): void {
     this.descargando.set(true);
@@ -267,6 +269,17 @@ export class ProyectoCertificacionesComponent {
       error: () => {
         this.descargando.set(false);
         this.snackbar.mostrar('No se pudo descargar el Excel.', 'error');
+      },
+    });
+  }
+
+  descargarPdf(): void {
+    this.descargandoPdf.set(true);
+    this.seguimiento.descargarCertificacionesPdf(this.proyectoId(), this.nombreProyecto()).subscribe({
+      next: () => this.descargandoPdf.set(false),
+      error: () => {
+        this.descargandoPdf.set(false);
+        this.snackbar.mostrar('No se pudo descargar el PDF.', 'error');
       },
     });
   }

@@ -33,6 +33,12 @@ import { SnackbarService } from '../../shared/snackbar/snackbar.service';
           </svg>
           {{ descargando() ? 'Descargando…' : 'Excel' }}
         </button>
+        <button type="button" class="boton-cabecera" [disabled]="descargandoPdf() || !recurso.value()" (click)="descargarPdf()">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          {{ descargandoPdf() ? 'Descargando…' : 'PDF' }}
+        </button>
       </app-cabecera>
 
       @if (recurso.error()) {
@@ -168,6 +174,7 @@ export class CobranzasComponent {
   protected readonly obras = paginacion(() => this.recurso.value()?.obras ?? []);
   protected readonly facturas = paginacion(() => this.recurso.value()?.facturas ?? []);
   protected readonly descargando = signal(false);
+  protected readonly descargandoPdf = signal(false);
 
   protected readonly pesos = pesos;
 
@@ -194,6 +201,17 @@ export class CobranzasComponent {
       error: () => {
         this.descargando.set(false);
         this.snackbar.mostrar('No se pudo descargar el Excel.', 'error');
+      },
+    });
+  }
+
+  descargarPdf(): void {
+    this.descargandoPdf.set(true);
+    this.seguimiento.descargarCobranzasPdf().subscribe({
+      next: () => this.descargandoPdf.set(false),
+      error: () => {
+        this.descargandoPdf.set(false);
+        this.snackbar.mostrar('No se pudo descargar el PDF.', 'error');
       },
     });
   }
