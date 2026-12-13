@@ -92,8 +92,9 @@ public class SeguimientoController {
 			@RequestParam(required = false) BigDecimal montoMax,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
-		Portafolio portafolio = portafolio(tipoCliente, tipoObra, anio, estado, montoMin, montoMax, desde, hasta);
-		return descarga(excel.portafolio(portafolio), "Portafolio " + LocalDate.now() + ".xlsx");
+		Filtros filtros = new Filtros(tipoCliente, tipoObra, anio, estado, montoMin, montoMax, desde, hasta);
+		return descarga(excel.portafolio(portafolioService.portafolio(filtros), filtros),
+				"Portafolio " + LocalDate.now() + ".xlsx");
 	}
 
 	// ── Cobranzas (todas las obras) ──
